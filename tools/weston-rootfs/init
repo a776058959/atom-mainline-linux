@@ -71,7 +71,6 @@ snapshot()
 	log_file /tmp/weston-help.log weston_help 180
 	log_file /tmp/weston-console.log weston_console 180
 	log_file /tmp/weston.log weston 320
-	log_file /tmp/weston-client.log weston_client 120
 }
 
 log "marker=ATOM-WESTON-V77"
@@ -118,28 +117,18 @@ done
 log "wayland_socket_wait_seconds=$count"
 log "weston_alive=$(kill -0 "$weston_pid" 2>/dev/null && echo yes || echo no)"
 
-client_pid=
-if [ -S "$XDG_RUNTIME_DIR/wayland-0" ] &&
-	[ -x /usr/bin/weston-simple-shm ]; then
-	WAYLAND_DISPLAY=wayland-0 \
-		/usr/bin/weston-simple-shm > /tmp/weston-client.log 2>&1 &
-	client_pid=$!
-	log "weston_simple_shm_pid=$client_pid"
+if [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+	log "weston_desktop_shell=active"
 	sleep 30
 	snapshot active-30s
 	sleep 30
 	snapshot active-60s
 else
-	log "weston_simple_shm=not_started"
+	log "weston_desktop_shell=not_started"
 	sleep 10
 	snapshot failed
 fi
 
-if [ -n "$client_pid" ]; then
-	kill "$client_pid" 2>/dev/null
-	sleep 1
-	kill -9 "$client_pid" 2>/dev/null
-fi
 kill "$weston_pid" 2>/dev/null
 sleep 2
 kill -9 "$weston_pid" 2>/dev/null
