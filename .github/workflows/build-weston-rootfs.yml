@@ -1,4 +1,4 @@
-name: Build Weston Test Rootfs
+name: Build Weston Arch Initramfs
 
 on:
   workflow_dispatch:
@@ -9,97 +9,85 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - name: Install packing tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cpio file
+          sudo apt-get install -y -qq cpio file xz-utils
 
-      - name: Fetch pinned Alpine minirootfs
+      - name: Fetch pinned packages
         run: |
           set -eux
-          mkdir -p work/apk-host
           curl -fL \
             -o alpine-aarch64.tar.gz \
             https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.8-aarch64.tar.gz
           curl -fL \
-            -o alpine-x86_64.tar.gz \
-            https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz
+            -o weston.pkg.tar.xz \
+            http://mirror.archlinuxarm.org/aarch64/extra/weston-15.0.1-3-aarch64.pkg.tar.xz
+          curl -fL \
+            -o libdisplay-info.pkg.tar.xz \
+            http://mirror.archlinuxarm.org/aarch64/extra/libdisplay-info-0.3.0-1-aarch64.pkg.tar.xz
           echo '36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4  alpine-aarch64.tar.gz' |
             sha256sum -c -
-          echo '2d7f46af9b7e86ad64ebeba3fe9b75b62dd5b259e708afb2ab21268f627696e5  alpine-x86_64.tar.gz' |
+          echo '2da79ea9f1059b5e068debbf6c5b4f650c59c9b6725d98479c5c99753d878f36  weston.pkg.tar.xz' |
             sha256sum -c -
-          tar -xzf alpine-x86_64.tar.gz -C work/apk-host
-          mkdir -p work/apk-host/target
-          tar -xzf alpine-aarch64.tar.gz -C work/apk-host/target
-          cat > work/apk-host/target/etc/apk/repositories <<'EOF'
-          https://dl-cdn.alpinelinux.org/alpine/v3.22/main
-          https://dl-cdn.alpinelinux.org/alpine/v3.22/community
-          EOF
+          echo '73af5a8923b764610ed281c3d1529c73bfeb40dcb3a4015a1e36ef4fc1ba7e5d  libdisplay-info.pkg.tar.xz' |
+            sha256sum -c -
 
-      - name: Install Weston and DRM backend
+      - name: Assemble initramfs
         run: |
           set -eux
-          cp /etc/resolv.conf work/apk-host/etc/resolv.conf
-          sudo chroot work/apk-host \
-            /sbin/apk \
-            --root /target \
-            --arch aarch64 \
-            --repositories-file /target/etc/apk/repositories \
-            --keys-dir /target/etc/apk/keys \
-            --no-scripts \
-            --no-cache \
-            --no-progress \
-            add \
-            weston \
-            weston-backend-drm \
-            weston-shell-desktop
-          target=work/apk-host/target
-          sudo chown -R "$(id -u):$(id -g)" "$target"
-          install -Dm755 tools/weston-rootfs/init "$target/init"
-          install -Dm644 tools/weston-rootfs/weston.ini "$target/etc/weston.ini"
-          rm -rf "$target/var/cache/apk" "$target/usr/share/man" "$target/usr/share/doc"
-          sudo chroot work/apk-host \
-            /sbin/apk --root /target info -v > weston-package-manifest.txt
+          mkdir -p rootfs
+          tar -xzf alpine-aarch64.tar.gz -C rootfs
+          mkdir -p rootfs/weston-pkg
+          tar -xJf weston.pkg.tar.xz -C rootfs/weston-pkg
+          tar -xJf libdisplay-info.pkg.tar.xz -C rootfs/weston-pkg
+          rm -rf rootfs/weston-pkg/usr/include
+          rm -rf rootfs/weston-pkg/usr/share/man
+          install -Dm755 tools/weston-rootfs/init rootfs/init
+          install -Dm644 tools/weston-rootfs/weston.ini \
+            rootfs/weston-pkg/weston.ini
+          test -x rootfs/init
+          test -x rootfs/bin/busybox
+          test -x rootfs/weston-pkg/usr/bin/weston
+          test -x rootfs/weston-pkg/usr/bin/weston-simple-shm
+          test -f rootfs/weston-pkg/usr/lib/libweston-15/drm-backend.so
+          test -f rootfs/weston-pkg/usr/lib/weston/desktop-shell.so
+          test -f rootfs/weston-pkg/usr/lib/libdisplay-info.so.3
+          file rootfs/init rootfs/bin/busybox \
+            rootfs/weston-pkg/usr/bin/weston \
+            rootfs/weston-pkg/usr/bin/weston-simple-shm \
+            rootfs/weston-pkg/usr/lib/libweston-15/drm-backend.so
+          file rootfs/weston-pkg/usr/bin/weston | grep -q 'ARM aarch64'
           (
-            cd "$target"
+            cd rootfs
             find . -print | sort
-          ) > weston-rootfs-files.txt
-          test -x "$target/init"
-          test -x "$target/usr/bin/weston"
-          test -f "$target/usr/lib/libweston-14/drm-backend.so"
-          test -f "$target/usr/lib/weston/desktop-shell.so"
-          file "$target/init" "$target/usr/bin/weston" \
-            "$target/usr/lib/libweston-14/drm-backend.so"
-          file "$target/usr/bin/weston" | grep -q 'ARM aarch64'
-          du -sh "$target"
+          ) > weston-initramfs-files.txt
+          du -sh rootfs
 
       - name: Pack initramfs
         run: |
           set -eux
-          target=work/apk-host/target
-          output="$GITHUB_WORKSPACE/weston-rootfs-aarch64.cpio.gz"
+          output="$GITHUB_WORKSPACE/weston-arch-initramfs.cpio.gz"
           (
-            cd "$target"
+            cd rootfs
             find . -print0 |
               cpio --null --owner=0:0 --format=newc -o 2>/tmp/cpio.log |
               gzip -9 > "$output"
           )
-          gzip -t weston-rootfs-aarch64.cpio.gz
-          size=$(stat -c %s weston-rootfs-aarch64.cpio.gz)
-          sha256sum weston-rootfs-aarch64.cpio.gz |
-            tee weston-rootfs.sha256
-          test "$size" -lt 50000000
+          gzip -t "$output"
+          size=$(stat -c %s "$output")
+          sha256sum "$output" | tee weston-arch-initramfs.sha256
+          test "$size" -lt 40000000
 
-      - name: Upload Weston rootfs
+      - name: Upload Weston initramfs
         uses: actions/upload-artifact@v4
         with:
-          name: weston-rootfs-aarch64-${{ github.run_id }}
+          name: weston-arch-initramfs-${{ github.run_id }}
           path: |
-            weston-rootfs-aarch64.cpio.gz
-            weston-rootfs.sha256
-            weston-rootfs-files.txt
-            weston-package-manifest.txt
+            weston-arch-initramfs.cpio.gz
+            weston-arch-initramfs.sha256
+            weston-initramfs-files.txt
