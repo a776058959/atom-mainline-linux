@@ -1,0 +1,108 @@
+name: Build Weston Test Rootfs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packing tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cpio file
+
+      - name: Fetch pinned Alpine minirootfs
+        run: |
+          set -eux
+          mkdir -p work/apk-host
+          curl -fL \
+            -o alpine-aarch64.tar.gz \
+            https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.8-aarch64.tar.gz
+          curl -fL \
+            -o alpine-x86_64.tar.gz \
+            https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz
+          echo '36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4  alpine-aarch64.tar.gz' |
+            sha256sum -c -
+          echo '2d7f46af9b7e86ad64ebeba3fe9b75b62dd5b259e708afb2ab21268f627696e5  alpine-x86_64.tar.gz' |
+            sha256sum -c -
+          tar -xzf alpine-x86_64.tar.gz -C work/apk-host
+          mkdir -p work/apk-host/target
+          tar -xzf alpine-aarch64.tar.gz -C work/apk-host/target
+          cat > work/apk-host/target/etc/apk/repositories <<'EOF'
+          https://dl-cdn.alpinelinux.org/alpine/v3.22/main
+          https://dl-cdn.alpinelinux.org/alpine/v3.22/community
+          EOF
+
+      - name: Install Weston and DRM backend
+        run: |
+          set -eux
+          cp /etc/resolv.conf work/apk-host/etc/resolv.conf
+          sudo chroot work/apk-host \
+            /sbin/apk \
+            --root /target \
+            --arch aarch64 \
+            --repositories-file /target/etc/apk/repositories \
+            --keys-dir /target/etc/apk/keys \
+            --no-scripts \
+            --no-cache \
+            --no-progress \
+            add \
+            weston \
+            weston-backend-drm \
+            weston-shell-desktop \
+            weston-clients
+          target=work/apk-host/target
+          sudo chown -R "$(id -u):$(id -g)" "$target"
+          install -Dm755 tools/weston-rootfs/init "$target/init"
+          install -Dm644 tools/weston-rootfs/weston.ini "$target/etc/weston.ini"
+          rm -rf "$target/var/cache/apk" "$target/usr/share/man" "$target/usr/share/doc"
+          sudo chroot work/apk-host \
+            /sbin/apk --root /target info -v > weston-package-manifest.txt
+          (
+            cd "$target"
+            find . -print | sort
+          ) > weston-rootfs-files.txt
+          test -x "$target/init"
+          test -x "$target/usr/bin/weston"
+          test -x "$target/usr/bin/weston-simple-shm"
+          test -f "$target/usr/lib/weston/drm-backend.so"
+          test -f "$target/usr/lib/weston/desktop-shell.so"
+          file "$target/init" "$target/usr/bin/weston" \
+            "$target/usr/bin/weston-simple-shm" \
+            "$target/usr/lib/weston/drm-backend.so"
+          file "$target/usr/bin/weston" | grep -q 'ARM aarch64'
+          du -sh "$target"
+
+      - name: Pack initramfs
+        run: |
+          set -eux
+          target=work/apk-host/target
+          output="$GITHUB_WORKSPACE/weston-rootfs-aarch64.cpio.gz"
+          (
+            cd "$target"
+            find . -print0 |
+              cpio --null --owner=0:0 --format=newc -o 2>/tmp/cpio.log |
+              gzip -9 > "$output"
+          )
+          gzip -t weston-rootfs-aarch64.cpio.gz
+          size=$(stat -c %s weston-rootfs-aarch64.cpio.gz)
+          sha256sum weston-rootfs-aarch64.cpio.gz |
+            tee weston-rootfs.sha256
+          test "$size" -lt 50000000
+
+      - name: Upload Weston rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: weston-rootfs-aarch64-${{ github.run_id }}
+          path: |
+            weston-rootfs-aarch64.cpio.gz
+            weston-rootfs.sha256
+            weston-rootfs-files.txt
+            weston-package-manifest.txt

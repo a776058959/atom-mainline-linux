@@ -1,0 +1,156 @@
+#!/bin/sh
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+export XDG_RUNTIME_DIR=/run/atom-weston
+export LIBSEAT_BACKEND=builtin
+
+/bin/busybox --install -s /bin 2>/dev/null
+
+mkdir -p /proc /sys /dev /tmp /run /var/log /sys/kernel/debug
+mount -t devtmpfs devtmpfs /dev 2>/dev/null ||
+	mount -t tmpfs tmpfs /dev 2>/dev/null
+[ -c /dev/console ] || mknod -m 600 /dev/console c 5 1 2>/dev/null
+[ -c /dev/kmsg ] || mknod -m 600 /dev/kmsg c 1 11 2>/dev/null
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+
+KMSG=/dev/kmsg
+[ -w "$KMSG" ] || KMSG=/dev/console
+
+log()
+{
+	echo "ATOM-WESTON-V77: $*" > "$KMSG"
+}
+
+value()
+{
+	if [ -r "$1" ]; then
+		head -n 1 "$1" 2>/dev/null
+	else
+		echo unavailable
+	fi
+}
+
+log_file()
+{
+	local file="$1"
+	local prefix="$2"
+	local limit="$3"
+	local line
+
+	if [ ! -r "$file" ]; then
+		log "${prefix}=unavailable"
+		return
+	fi
+
+	tail -n "$limit" "$file" 2>/dev/null |
+		while IFS= read -r line; do
+			log "${prefix}=${line}"
+		done
+}
+
+snapshot()
+{
+	local phase="$1"
+	local connector
+
+	log "phase=$phase"
+	log "kernel=$(value /proc/version)"
+	log "cmdline=$(value /proc/cmdline)"
+	log "card0=$( [ -e /dev/dri/card0 ] && echo present || echo absent )"
+	log "fb0=$( [ -e /dev/fb0 ] && echo present || echo absent )"
+	log "mem_available=$(awk '/^MemAvailable:/ { print $2 \" kB\"; exit }' /proc/meminfo 2>/dev/null)"
+	connector=/sys/class/drm/card0-DSI-1
+	log "connector_status=$(value "$connector/status") enabled=$(value "$connector/enabled") dpms=$(value "$connector/dpms")"
+	log_file /sys/kernel/debug/dri/0/state drm_state 220
+	log_file /sys/kernel/debug/dma_buf/bufinfo dma_buf 80
+	log_file /proc/fb fb 20
+	log_file /proc/interrupts interrupts 180
+	log_file /tmp/weston-help.log weston_help 180
+	log_file /tmp/weston-console.log weston_console 180
+	log_file /tmp/weston.log weston 320
+	log_file /tmp/weston-client.log weston_client 120
+}
+
+log "marker=ATOM-WESTON-V77"
+log "purpose=Weston 14 DRM/Pixman compositor bring-up"
+snapshot early
+
+echo 1 > /proc/sys/kernel/sysrq 2>/dev/null
+(
+	sleep 180
+	log "watchdog=expired; forcing controlled panic"
+	echo c > /proc/sysrq-trigger 2>/dev/null
+) &
+watchdog_pid=$!
+
+count=0
+while [ ! -e /dev/dri/card0 ] && [ "$count" -lt 30 ]; do
+	sleep 1
+	count=$((count + 1))
+done
+log "card0_wait_seconds=$count"
+
+/usr/bin/weston --help > /tmp/weston-help.log 2>&1
+log "weston_help_status=$?"
+
+rm -rf "$XDG_RUNTIME_DIR"
+mkdir -m 0700 "$XDG_RUNTIME_DIR"
+
+set -- --config=/etc/weston.ini --idle-time=0 --log=/tmp/weston.log
+if grep -q 'continue-without-input' /tmp/weston-help.log; then
+	set -- "$@" --continue-without-input
+fi
+
+log "weston_launch=begin"
+/usr/bin/weston "$@" > /tmp/weston-console.log 2>&1 &
+weston_pid=$!
+log "weston_pid=$weston_pid"
+
+count=0
+while [ ! -S "$XDG_RUNTIME_DIR/wayland-0" ] && [ "$count" -lt 30 ]; do
+	sleep 1
+	kill -0 "$weston_pid" 2>/dev/null || break
+	count=$((count + 1))
+done
+log "wayland_socket_wait_seconds=$count"
+log "weston_alive=$(kill -0 "$weston_pid" 2>/dev/null && echo yes || echo no)"
+
+client_pid=
+if [ -S "$XDG_RUNTIME_DIR/wayland-0" ] &&
+	[ -x /usr/bin/weston-simple-shm ]; then
+	WAYLAND_DISPLAY=wayland-0 \
+		/usr/bin/weston-simple-shm > /tmp/weston-client.log 2>&1 &
+	client_pid=$!
+	log "weston_simple_shm_pid=$client_pid"
+	sleep 30
+	snapshot active-30s
+	sleep 30
+	snapshot active-60s
+else
+	log "weston_simple_shm=not_started"
+	sleep 10
+	snapshot failed
+fi
+
+if [ -n "$client_pid" ]; then
+	kill "$client_pid" 2>/dev/null
+	sleep 1
+	kill -9 "$client_pid" 2>/dev/null
+fi
+kill "$weston_pid" 2>/dev/null
+sleep 2
+kill -9 "$weston_pid" 2>/dev/null
+log "weston_stopped"
+snapshot stopped
+
+kill "$watchdog_pid" 2>/dev/null
+log "watchdog=cancelled"
+log "forcing one controlled panic to preserve the Weston diagnostic log"
+echo c > /proc/sysrq-trigger 2>/dev/null
+
+while :; do
+	sleep 60
+done
