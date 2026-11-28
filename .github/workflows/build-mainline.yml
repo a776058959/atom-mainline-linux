@@ -1,12 +1,7 @@
-name: Build Mainline
+name: Build Weston Test Rootfs
 
 on:
   workflow_dispatch:
-    inputs:
-      linux_ref:
-        description: Linux stable tag
-        required: true
-        default: v6.18.59
 
 permissions:
   contents: read
@@ -14,84 +9,100 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install cross compiler and dependencies
+      - name: Install packing tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq \
-            gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev \
-            device-tree-compiler
+          sudo apt-get install -y -qq cpio file
 
-      - name: Fetch Linux
+      - name: Fetch pinned Alpine minirootfs
         run: |
-          git clone --depth 1 --branch "${{ inputs.linux_ref }}" \
-            https://github.com/gregkh/linux.git linux
-          git -C linux log -1 --oneline
+          set -eux
+          mkdir -p work/apk-host
+          curl -fL \
+            -o alpine-aarch64.tar.gz \
+            https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.8-aarch64.tar.gz
+          curl -fL \
+            -o alpine-x86_64.tar.gz \
+            https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz
+          echo '36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4  alpine-aarch64.tar.gz' |
+            sha256sum -c -
+          echo '2d7f46af9b7e86ad64ebeba3fe9b75b62dd5b259e708afb2ab21268f627696e5  alpine-x86_64.tar.gz' |
+            sha256sum -c -
+          tar -xzf alpine-x86_64.tar.gz -C work/apk-host
+          mkdir -p work/apk-host/target
+          tar -xzf alpine-aarch64.tar.gz -C work/apk-host/target
+          cat > work/apk-host/target/etc/apk/repositories <<'EOF'
+          https://dl-cdn.alpinelinux.org/alpine/v3.22/main
+          https://dl-cdn.alpinelinux.org/alpine/v3.22/community
+          EOF
 
-      - name: Apply MT6873 patches
+      - name: Install Weston and DRM backend
         run: |
-          for patch in mainline/patches/*.patch; do
-            git -C linux apply "$GITHUB_WORKSPACE/$patch"
-          done
-          git -C linux diff --check
+          set -eux
+          cp /etc/resolv.conf work/apk-host/etc/resolv.conf
+          sudo chroot work/apk-host \
+            /sbin/apk \
+            --root /target \
+            --arch aarch64 \
+            --repositories-file /target/etc/apk/repositories \
+            --keys-dir /target/etc/apk/keys \
+            --no-scripts \
+            --no-cache \
+            --no-progress \
+            add \
+            weston \
+            weston-backend-drm \
+            weston-shell-desktop \
+            weston-clients
+          target=work/apk-host/target
+          sudo chown -R "$(id -u):$(id -g)" "$target"
+          install -Dm755 tools/weston-rootfs/init "$target/init"
+          install -Dm644 tools/weston-rootfs/weston.ini "$target/etc/weston.ini"
+          rm -rf "$target/var/cache/apk" "$target/usr/share/man" "$target/usr/share/doc"
+          sudo chroot work/apk-host \
+            /sbin/apk --root /target info -v > weston-package-manifest.txt
+          (
+            cd "$target"
+            find . -print | sort
+          ) > weston-rootfs-files.txt
+          test -x "$target/init"
+          test -x "$target/usr/bin/weston"
+          test -x "$target/usr/bin/weston-simple-shm"
+          test -f "$target/usr/lib/weston/drm-backend.so"
+          test -f "$target/usr/lib/weston/desktop-shell.so"
+          file "$target/init" "$target/usr/bin/weston" \
+            "$target/usr/bin/weston-simple-shm" \
+            "$target/usr/lib/weston/drm-backend.so"
+          file "$target/usr/bin/weston" | grep -q 'ARM aarch64'
+          du -sh "$target"
 
-      - name: Install formal DTS
+      - name: Pack initramfs
         run: |
-          cp mainline/mt6873-atom-usb.dts \
-            linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dts
-          cd linux/arch/arm64/boot/dts/mediatek
-          grep -q 'mt6873-atom-usb.dtb' Makefile ||
-            echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6873-atom-usb.dtb' >> Makefile
-          grep -q 'DTC_FLAGS_mt6873-atom-usb' Makefile ||
-            echo 'DTC_FLAGS_mt6873-atom-usb := -@' >> Makefile
+          set -eux
+          target=work/apk-host/target
+          output="$GITHUB_WORKSPACE/weston-rootfs-aarch64.cpio.gz"
+          (
+            cd "$target"
+            find . -print0 |
+              cpio --null --owner=0:0 --format=newc -o 2>/tmp/cpio.log |
+              gzip -9 > "$output"
+          )
+          gzip -t weston-rootfs-aarch64.cpio.gz
+          size=$(stat -c %s weston-rootfs-aarch64.cpio.gz)
+          sha256sum weston-rootfs-aarch64.cpio.gz |
+            tee weston-rootfs.sha256
+          test "$size" -lt 50000000
 
-      - name: Configure kernel
-        run: |
-          cd linux
-          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
-          scripts/kconfig/merge_config.sh -m .config \
-            "$GITHUB_WORKSPACE/mainline/configs/atom-ufs-drivers.config"
-          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
-          grep -q '^CONFIG_COMMON_CLK_MT6873=y$' .config
-          grep -q '^CONFIG_DRM_MEDIATEK=y$' .config
-          grep -q '^CONFIG_BACKLIGHT_CLASS_DEVICE=y$' .config
-          grep -q '^CONFIG_DRM_PANEL_SAMSUNG_S6E8FC01=y$' .config
-          grep -q '^CONFIG_SCSI_UFS_MEDIATEK=y$' .config
-          grep -q '^CONFIG_MTK_SMI=y$' .config
-          grep -q '^CONFIG_MTK_IOMMU=y$' .config
-          grep -q '^CONFIG_PSTORE_CONSOLE=y$' .config
-          grep -q '^CONFIG_PSTORE_PMSG=y$' .config
-          grep -q '^CONFIG_PSTORE_RAM=y$' .config
-
-      - name: Build Image.gz and atom DTB
-        run: |
-          set -o pipefail
-          make -C linux -j"$(nproc)" \
-            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
-            Image.gz mediatek/mt6873-atom-usb.dtb \
-            2>&1 | tee build-mainline.log
-          if grep -Eiq '(^|: )(warning|error):' build-mainline.log; then
-            echo '[FATAL] compiler warning or error found'
-            exit 1
-          fi
-
-      - name: Record hashes
-        run: |
-          sha256sum \
-            linux/arch/arm64/boot/Image.gz \
-            linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb \
-            > build-outputs.sha256
-          cat build-outputs.sha256
-
-      - name: Upload build outputs
+      - name: Upload Weston rootfs
         uses: actions/upload-artifact@v4
         with:
-          name: atom-mainline-${{ github.run_id }}
+          name: weston-rootfs-aarch64-${{ github.run_id }}
           path: |
-            build-mainline.log
-            build-outputs.sha256
-            linux/arch/arm64/boot/Image.gz
-            linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb
+            weston-rootfs-aarch64.cpio.gz
+            weston-rootfs.sha256
+            weston-rootfs-files.txt
+            weston-package-manifest.txt
