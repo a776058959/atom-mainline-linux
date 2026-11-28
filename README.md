@@ -69,7 +69,10 @@ read-only hardware-test fixtures.
   `recovery` with matching candidate readback. V75 hardware validation passed:
   the `14010000.dsi.0` backlight exposed `0..2047`, all seven requested levels
   read back exactly, the user observed normal brightness behavior, and the
-  display chain remained active without vblank timeout or display fault.
+  display chain remained active without vblank timeout or display fault. V76
+  then completed 12,000 page flips over 216 seconds while repeatedly creating
+  and releasing 48 full-size DRM buffers; DMA-BUF accounting returned to zero
+  and the user observed no hang, corruption, abnormal color block or reboot.
 
 See [docs/STATUS.md](docs/STATUS.md) for completed and pending work, and
 [docs/VALIDATION-HISTORY.md](docs/VALIDATION-HISTORY.md) for evidence limits.

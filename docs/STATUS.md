@@ -594,10 +594,30 @@ PLL, VIBR regulator, OVL/RDMA and LARB state remained valid. No brightness
 transfer failure, vblank timeout or display fault occurred. The phone returned
 to Android after the controlled panic.
 
+V76 reused the V75 kernel/DTB and ran a multi-minute KMS stress build:
+
+```text
+12,000 completed page flips
+216 seconds measured stress interval
+12 buffer-churn cycles
+4 full-size dumb buffers per cycle
+48 buffers created and released in total
+DMA-BUF final state: 0 objects, 0 bytes
+```
+
+All 20 progress checkpoints and all 12 churn cycles completed. Memory remained
+stable (`MemAvailable` 5,708,340 kB before and 5,688,740 kB after), OVL IRQ
+reached 12,854, and the OVL/RDMA/LARB/SMI state remained unchanged. The user
+observed no hang, corruption, abnormal color block or unsolicited reboot, and
+the phone returned to Android.
+
+The apparent `v60` text reported near the beginning was checked: the V76
+initramfs and diagnostic markers contain no `V60` string. The decompressed
+kernel contains three plain `v60` occurrences, all from the unrelated upstream
+`5p49v60` regulator driver name. It was not a V60 test marker left in the image.
+
 ## Pending
 
-- long-running display stability;
-- multi-minute and memory-pressure KMS stability;
 - standalone panel/backlight power-up without relying on LK pre-initialization;
 - Weston or another full userspace compositor;
 - complete vendor PQ component chain and routing;
