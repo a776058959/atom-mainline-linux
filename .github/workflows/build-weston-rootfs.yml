@@ -72,11 +72,11 @@ jobs:
           test -x "$target/init"
           test -x "$target/usr/bin/weston"
           test -x "$target/usr/bin/weston-simple-shm"
-          test -f "$target/usr/lib/weston/drm-backend.so"
+          test -f "$target/usr/lib/libweston-14/drm-backend.so"
           test -f "$target/usr/lib/weston/desktop-shell.so"
           file "$target/init" "$target/usr/bin/weston" \
             "$target/usr/bin/weston-simple-shm" \
-            "$target/usr/lib/weston/drm-backend.so"
+            "$target/usr/lib/libweston-14/drm-backend.so"
           file "$target/usr/bin/weston" | grep -q 'ARM aarch64'
           du -sh "$target"
 
