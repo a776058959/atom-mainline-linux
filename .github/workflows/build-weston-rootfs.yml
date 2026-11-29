@@ -30,11 +30,16 @@ jobs:
           curl -fL \
             -o libdisplay-info.pkg.tar.xz \
             http://mirror.archlinuxarm.org/aarch64/extra/libdisplay-info-0.3.0-1-aarch64.pkg.tar.xz
+          curl -fL \
+            -o seatd.pkg.tar.xz \
+            http://mirror.archlinuxarm.org/aarch64/extra/seatd-0.9.3-1-aarch64.pkg.tar.xz
           echo '36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4  alpine-aarch64.tar.gz' |
             sha256sum -c -
           echo '2da79ea9f1059b5e068debbf6c5b4f650c59c9b6725d98479c5c99753d878f36  weston.pkg.tar.xz' |
             sha256sum -c -
           echo '73af5a8923b764610ed281c3d1529c73bfeb40dcb3a4015a1e36ef4fc1ba7e5d  libdisplay-info.pkg.tar.xz' |
+            sha256sum -c -
+          echo '0eb64d4af642f43af2309176be32e66534f84cb03edd49ad0666fc6a1c4063b7  seatd.pkg.tar.xz' |
             sha256sum -c -
 
       - name: Assemble initramfs
@@ -45,6 +50,7 @@ jobs:
           mkdir -p rootfs/weston-pkg
           tar -xJf weston.pkg.tar.xz -C rootfs/weston-pkg
           tar -xJf libdisplay-info.pkg.tar.xz -C rootfs/weston-pkg
+          tar -xJf seatd.pkg.tar.xz -C rootfs/weston-pkg
           rm -rf rootfs/weston-pkg/usr/include
           rm -rf rootfs/weston-pkg/usr/share/man
           install -Dm755 tools/weston-rootfs/init rootfs/init
@@ -57,10 +63,13 @@ jobs:
           test -f rootfs/weston-pkg/usr/lib/libweston-15/drm-backend.so
           test -f rootfs/weston-pkg/usr/lib/weston/desktop-shell.so
           test -f rootfs/weston-pkg/usr/lib/libdisplay-info.so.3
+          test -x rootfs/weston-pkg/usr/bin/seatd
+          test -L rootfs/weston-pkg/usr/lib/libseat.so.1
           file rootfs/init rootfs/bin/busybox \
             rootfs/weston-pkg/usr/bin/weston \
             rootfs/weston-pkg/usr/bin/weston-simple-shm \
-            rootfs/weston-pkg/usr/lib/libweston-15/drm-backend.so
+            rootfs/weston-pkg/usr/lib/libweston-15/drm-backend.so \
+            rootfs/weston-pkg/usr/bin/seatd
           file rootfs/weston-pkg/usr/bin/weston | grep -q 'ARM aarch64'
           (
             cd rootfs
