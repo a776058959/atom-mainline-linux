@@ -18,7 +18,7 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-I2C0-V84: $*" > "$KMSG"
+	echo "ATOM-I2C0-V85: $*" > "$KMSG"
 }
 
 value()
@@ -30,8 +30,8 @@ value()
 	fi
 }
 
-log "marker=ATOM-I2C0-V84"
-log "purpose=FT3518 VTP and reset register probe"
+log "marker=ATOM-I2C0-V85"
+log "purpose=FT3518 regulator enumeration, VTP and reset register probe"
 log "kernel=$(value /proc/version)"
 log "cmdline=$(value /proc/cmdline)"
 
@@ -64,13 +64,28 @@ log "gpiochip_wait_seconds=$count"
 log "gpiochip0=$( [ -c /dev/gpiochip0 ] && echo present || echo absent )"
 log "gpiochip0_label=$(value /sys/class/gpio/gpiochip0/label)"
 
+log "mt6360_regulator_driver=$( [ -d /sys/bus/platform/drivers/mt6360-regulator ] && echo present || echo absent )"
+for bound_device in /sys/bus/platform/drivers/mt6360-regulator/mt6360-regulator.*; do
+	[ -e "$bound_device" ] || continue
+	log "mt6360_regulator_bound=${bound_device##*/}"
+done
+
+regulator_count=0
+vtp_found=0
 for name_path in /sys/class/regulator/regulator.*/name; do
-	[ "$(cat "$name_path" 2>/dev/null)" = "vtp" ] || continue
+	[ -r "$name_path" ] || continue
+	regulator_name=$(head -n 1 "$name_path" 2>/dev/null)
+	regulator_count=$((regulator_count + 1))
+	log "regulator_name=$regulator_name"
+	[ "$regulator_name" = "vtp" ] || continue
+	vtp_found=1
 	regulator_dir=${name_path%/name}
 	log "vtp_state=$(value "$regulator_dir/state")"
 	log "vtp_microvolts=$(value "$regulator_dir/microvolts")"
 	log "vtp_num_users=$(value "$regulator_dir/num_users")"
 done
+log "regulator_count=$regulator_count"
+log "vtp_found=$vtp_found"
 
 if [ -r /sys/kernel/debug/clk/clk_summary ]; then
 	grep -Ei 'i2c0|ap_dma' /sys/kernel/debug/clk/clk_summary |

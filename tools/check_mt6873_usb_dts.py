@@ -1442,9 +1442,14 @@ def check_i2c5_mt6360(dts, patch_root):
     )
     regulators = extract_braced_body(
         mt6360,
-        r"\bregulators\s*\{",
+        r"\bregulator\s*\{",
         "MT6360 regulator container",
     )
+    if re.search(r"\bregulators\s*\{", mt6360):
+        raise SystemExit(
+            "[FATAL] MT6360 regulator 容器必须使用驱动实际查找的 "
+            "单数名 regulator"
+        )
     require_tokens(
         "MT6360 regulators",
         regulators,

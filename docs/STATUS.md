@@ -661,9 +661,16 @@ register transactions completed with `-ENXIO`, meaning an address NACK rather
 than a timeout. V84 adds the MT6360 LDO2 VTP regulator and a userspace GPIO20
 reset pulse before probing the controller again. V84 DT Check run
 `46214710167` and Build Mainline run `46215262666` passed, and the final
-recovery-only image passed 79 structural checks. Its hardware behavior is not
-yet verified; the image was written only to `recovery`, with matching readback
-while the phone remained in Android.
+recovery-only image passed 79 structural checks. The image was written only to
+`recovery`, with matching readback while the phone remained in Android.
+
+V84 later booted. GPIO20 line request, low output, release high, and the whole
+FT3518 reset sequence succeeded through `/dev/gpiochip0`, but all FT3518 reads
+still returned `-ENXIO`, and no `vtp` regulator was logged. Linux v6.18.59's
+MT6360 regulator driver looks up the singular child name `regulator`, matching
+the real MT8195/MT8395 board DTS files; V84 used `regulators`. V85 corrects
+that node name and adds explicit MT6360 binding/regulator enumeration to the
+diagnostic.
 
 ## Pending
 

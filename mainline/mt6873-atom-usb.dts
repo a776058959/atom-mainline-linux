@@ -369,7 +369,13 @@
 				interrupt-controller;
 				#interrupt-cells = <1>;
 
-				regulators {
+				/*
+				 * The upstream MT6360 regulator driver fixes
+				 * regulators_node to the singular "regulator".
+				 * This also matches the real MT8195/MT8395 board
+				 * DTS files in v6.18.59.
+				 */
+				regulator {
 					compatible = "mediatek,mt6360-regulator";
 
 					ldo2 {
