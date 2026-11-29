@@ -662,7 +662,8 @@ than a timeout. V84 adds the MT6360 LDO2 VTP regulator and a userspace GPIO20
 reset pulse before probing the controller again. V84 DT Check run
 `46214710167` and Build Mainline run `46215262666` passed, and the final
 recovery-only image passed 79 structural checks. Its hardware behavior is not
-yet verified.
+yet verified; the image was written only to `recovery`, with matching readback
+while the phone remained in Android.
 
 ## Pending
 
