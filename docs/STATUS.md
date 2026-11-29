@@ -56,7 +56,8 @@ suspend/resume.
 
 ### GPU prerequisites
 
-Prepared but not yet built or hardware-tested:
+Prepared, built, schema-checked and flashed to recovery for a read-only
+provider probe:
 
 - MT6873-family SPMI master clock and MT6315 VGPU regulator provider;
 - MFGPLL/MFG mux and `mediatek,mt6873-mfgcfg` BG3D gate;
@@ -71,6 +72,11 @@ Prepared but not yet built or hardware-tested:
 The GPU/panfrost consumer is intentionally still disabled. The device reports
 an MT6875T five-shader-group GPU segment, and all MFG power domains were off
 before the test image.
+
+Build Mainline run `46288340611` and DT Check run `46288285093` succeeded.
+The V90 recovery-only image passed 32 structural/topology checks and was
+written only to `recovery`; the phone was not rebooted. Hardware probe results
+remain pending.
 
 ### PMIC, I2C5 and MT6360
 
@@ -674,9 +680,8 @@ FT3518 at address `0x38`, while the Goodix node is disabled. Patch 0051 adds
 the vendor-backed `imp_iic_wrap_n` clock provider, formal DTS recreates I2C0
 with verified register/interrupt/clock/pin resources, and V83 adds a
 read-only FT3518 register probe. DT Check run `46211650005` and Build
-Mainline run `46210768565` passed. V83 was assembled but has not yet been
-booted. The image was then written only to `recovery`, with matching candidate
-prefix readback; the phone remained in Android.
+Mainline run `46210768565` passed. V83 was written only to `recovery`, with
+matching candidate-prefix readback, while the phone remained in Android.
 
 V83 later booted and proved the I2C controller path: `/dev/i2c-0` registered
 as `i2c-mt65xx`, GPIO204/205 were owned by the controller, and the FT3518

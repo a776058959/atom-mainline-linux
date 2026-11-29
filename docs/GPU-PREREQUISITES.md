@@ -1,0 +1,55 @@
+# MT6875T GPU prerequisite build
+
+## Purpose
+
+Validate the power, clock and regulator topology needed by the MT6875T Mali
+GPU without enabling Panfrost or powering the GPU.
+
+The device reports `ro.soc.model=MT6875`. Its vendor GPU selector returns
+`segment_id=3`, which selects the MT6875T five-shader-group path. Shared
+platform code uses the MT6873-family name.
+
+## Kernel changes
+
+- add the MT6873-family SPMI master clock chain;
+- register `mediatek,mt6315-regulator` VGPU on SPMI USID 7;
+- add MT6359 `vsram_others`;
+- add MFGPLL, `mfg_pll_sel`, `mt6873-mfgcfg` and the BG3D gate;
+- expose default-off MFG0 through MFG6 power domains;
+- add `mediatek,mt6875-mali` Panfrost data with one regulator and five domains;
+- keep the GPU node disabled.
+
+## Validation
+
+```text
+Build Mainline run  46288340611  success
+DT Check run        46288285093  success
+
+Image.gz SHA-256    84b3064b406e7bcd9e214a3393a1dfdd51c8c86713127e8c2da5071118757806
+DTB SHA-256         e86f3e30d74a39fa7ac03d68f92501e035ba2a447ba3036a005f2089f2f16826
+initramfs SHA-256   9776f20c3522ffc6c6dff2d94f4ba7af2e8135c9f014e0b1eed0361071f30562
+V90 image SHA-256   a06ebcf9cf283cc6006ab8d9ba76308a8b1d6606e3b661ab7bc4d483c40810b4
+```
+
+The full kernel build compiled the MT6315 regulator, SPMI PMIF, MFG clock
+provider and Panfrost objects. DT Check and Build Mainline produced the same
+DTB. The V90 image passed 32 structural and topology checks.
+
+## Flash state
+
+Only `recovery` was written. Candidate-prefix readback matched the V90 image.
+
+```text
+recovery before  06259ce84327d010ec418d8cbf9de6e7c1a5ec1fc6430dc630fcf2b11dad02db
+recovery after   17c32f94a2caa90064ebfa791da713dcbf1236913c37e785e7334407b3a36ac5
+```
+
+The phone was not rebooted.
+
+## Not yet verified
+
+- kernel boot with the V90 initramfs;
+- SPMI controller and MT6315 probe;
+- MFG clock registration and default-off power-domain state;
+- enabling the GPU or Panfrost;
+- OPP, regulator coupling, GPU jobs and rendering.

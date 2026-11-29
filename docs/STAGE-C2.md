@@ -67,11 +67,11 @@ compile and probe because the reviewed layer count, register layout and
 SMI-ID behavior match. It is not a claim that every blend mode, pixel format,
 FIFO threshold or performance tuning value is hardware-validated for MT6873.
 
-The inherited RDMA FIFO size of 5120 bytes remains an upstream MT8192 value.
-Vendor MT6873 code computes its FIFO programming dynamically, and its internal
-units cannot be substituted directly into the upstream byte-based property.
-The value is therefore carried only through a no-traffic provider probe and is
-still pending hardware validation.
+The inherited RDMA FIFO size of 5120 bytes was an upstream MT8192 value.
+Patch 0041 uses the vendor-confirmed 35840-byte MT6873 RDMA0 value, and the
+later Stage C2b output, page-flip and long-running stress tests validated that
+path on hardware. Other MT6873 RDMA instances still require their own evidence
+before inheriting this value.
 
 ## Device-tree graph stubs
 
