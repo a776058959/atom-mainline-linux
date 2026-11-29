@@ -295,13 +295,14 @@ static long pulse_touch_reset(void)
 	values.values[0] = 1;
 	ret = sys_ioctl(handle_fd, GPIOHANDLE_SET_LINE_VALUES_IOCTL, &values);
 	out_ret("GPIO20 release reset high", ret);
-	sys_close(handle_fd);
 	sys_close(chip_fd);
-	if (ret)
+	if (ret) {
+		sys_close(handle_fd);
 		return ret;
+	}
 
 	sleep_milliseconds(300);
-	return 0;
+	return handle_fd;
 }
 
 static long read_register(long fd, u8 reg, u8 *value)
@@ -338,19 +339,23 @@ static int run(void)
 		{ 0xE3, "MODULE_ID" },
 	};
 	long fd;
+	long reset_fd;
 	long ret;
 	u32 successful = 0;
 	u32 i;
 	u32 attempt;
 
 	out("===== i2cprobe begin =====\n");
-	ret = pulse_touch_reset();
-	out_ret("FT3518 reset sequence", ret);
+	reset_fd = pulse_touch_reset();
+	out_ret("FT3518 reset sequence", reset_fd < 0 ? reset_fd : 0);
 
 	fd = sys_open("/dev/i2c-0");
 	out_ret("open /dev/i2c-0", fd);
-	if (fd < 0)
+	if (fd < 0) {
+		if (reset_fd >= 0)
+			sys_close(reset_fd);
 		return 1;
+	}
 
 	/*
 	 * LK normally leaves the touch rail valid for Android. Wait briefly for
@@ -391,6 +396,8 @@ static int run(void)
 
 	out_dec("successful reads=", successful);
 	sys_close(fd);
+	if (reset_fd >= 0)
+		sys_close(reset_fd);
 	out("===== i2cprobe end =====\n");
 	return successful ? 0 : 1;
 }
