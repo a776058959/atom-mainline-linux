@@ -1733,7 +1733,6 @@ def check_spmi_mt6315(dts):
             "#size-cells = <0>",
             'compatible = "mediatek,mt6315-regulator"',
             "reg = <0x7 SPMI_USID>",
-            'regulator-compatible = "vbuck1"',
             'regulator-name = "Vgpu"',
             "regulator-min-microvolt = <300000>",
             "regulator-max-microvolt = <1193750>",

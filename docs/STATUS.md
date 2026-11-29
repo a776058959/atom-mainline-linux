@@ -708,9 +708,8 @@ chip-ID readiness window beyond two seconds. DT Check run `46228104185` and
 Build Mainline run `46228104367` both succeeded and produced the same DTB. The
 V86 image passed 79 structural checks and was written only to `recovery`;
 candidate-prefix and full-partition readback matched the expected values.
-Hardware behavior remains unverified until V86 boots.
 
-V86 later booted and confirmed the SoC PIO mapping and reset path:
+V86 then booted and confirmed the SoC PIO mapping and reset path:
 `gpiochip0` is `pinctrl_paris` with 228 lines, GPIO20 pull-up/output request
 succeeded, and the output readback was 1. FT3518 still NACKed after ten
 400 kHz attempts. V87 adds the vendor-style GPIO21 input pull-up, exact
