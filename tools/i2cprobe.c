@@ -32,6 +32,25 @@ typedef long s64;
 #define I2C_RDWR 0x0707
 
 #define FT3518_ADDR 0x38
+#define FT3518_RESET_GPIO 20
+
+#define GPIOHANDLE_REQUEST_OUTPUT (1U << 1)
+
+#define _IOC_NRBITS 8
+#define _IOC_TYPEBITS 8
+#define _IOC_SIZEBITS 14
+#define _IOC_DIRBITS 2
+#define _IOC_NRSHIFT 0
+#define _IOC_TYPESHIFT 8
+#define _IOC_SIZESHIFT 16
+#define _IOC_DIRSHIFT 30
+#define _IOC_WRITE 1U
+#define _IOC_READ 2U
+#define _IOC(dir, type, nr, size) \
+	(((dir) << _IOC_DIRSHIFT) | ((type) << _IOC_TYPESHIFT) | \
+	 ((nr) << _IOC_NRSHIFT) | ((size) << _IOC_SIZESHIFT))
+#define _IOWR(type, nr, size) \
+	_IOC(_IOC_READ | _IOC_WRITE, type, nr, size)
 
 struct i2c_msg {
 	u16 addr;
@@ -49,6 +68,24 @@ struct timespec {
 	s64 tv_sec;
 	s64 tv_nsec;
 };
+
+struct gpiohandle_request {
+	u32 lineoffsets[64];
+	u32 flags;
+	u8 default_values[64];
+	char consumer_label[32];
+	u32 lines;
+	s32 fd;
+};
+
+struct gpiohandle_data {
+	u8 values[64];
+};
+
+#define GPIO_GET_LINEHANDLE_IOCTL \
+	_IOWR(0xB4, 0x03, struct gpiohandle_request)
+#define GPIOHANDLE_SET_LINE_VALUES_IOCTL \
+	_IOWR(0xB4, 0x09, struct gpiohandle_data)
 
 static long sc1(long nr, long a)
 {
@@ -188,6 +225,7 @@ static const char *err_name(long ret)
 	case 1: return "EPERM";
 	case 5: return "EIO";
 	case 6: return "ENXIO";
+	case 9: return "EBADF";
 	case 13: return "EACCES";
 	case 16: return "EBUSY";
 	case 19: return "ENODEV";
@@ -208,6 +246,61 @@ static void out_ret(const char *what, long ret)
 	} else {
 		out_dec(" = ", ret);
 	}
+}
+
+static void clear_bytes(void *data, u64 size)
+{
+	u8 *bytes = data;
+	u64 i;
+
+	for (i = 0; i < size; i++)
+		bytes[i] = 0;
+}
+
+static long pulse_touch_reset(void)
+{
+	struct gpiohandle_request request;
+	struct gpiohandle_data values;
+	const char label[] = "atom-touch-reset";
+	long chip_fd;
+	long handle_fd;
+	long ret;
+	u32 i;
+
+	chip_fd = sys_open("/dev/gpiochip0");
+	out_ret("open /dev/gpiochip0", chip_fd);
+	if (chip_fd < 0)
+		return chip_fd;
+
+	clear_bytes(&request, sizeof(request));
+	clear_bytes(&values, sizeof(values));
+	request.lineoffsets[0] = FT3518_RESET_GPIO;
+	request.flags = GPIOHANDLE_REQUEST_OUTPUT;
+	request.default_values[0] = 0;
+	for (i = 0; label[i] && i < sizeof(request.consumer_label) - 1; i++)
+		request.consumer_label[i] = label[i];
+	request.lines = 1;
+	request.fd = -1;
+
+	ret = sys_ioctl(chip_fd, GPIO_GET_LINEHANDLE_IOCTL, &request);
+	out_ret("GPIO20 request output low", ret);
+	if (ret) {
+		sys_close(chip_fd);
+		return ret;
+	}
+
+	handle_fd = request.fd;
+	sleep_milliseconds(20);
+	values.values[0] = 1;
+	ret = sys_ioctl(handle_fd, GPIOHANDLE_SET_LINE_VALUES_IOCTL, &values);
+	out_ret("GPIO20 release reset high", ret);
+	sys_close(handle_fd);
+	sys_close(chip_fd);
+	if (ret)
+		return ret;
+
+	sleep_milliseconds(300);
+	return 0;
 }
 
 static long read_register(long fd, u8 reg, u8 *value)
@@ -250,6 +343,9 @@ static int run(void)
 	u32 attempt;
 
 	out("===== i2cprobe begin =====\n");
+	ret = pulse_touch_reset();
+	out_ret("FT3518 reset sequence", ret);
+
 	fd = sys_open("/dev/i2c-0");
 	out_ret("open /dev/i2c-0", fd);
 	if (fd < 0)

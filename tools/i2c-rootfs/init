@@ -55,6 +55,23 @@ log "i2c0_name=$(value /sys/bus/i2c/devices/i2c-0/name)"
 log "i2c0_of_node=$(value /sys/bus/i2c/devices/i2c-0/of_node/name)"
 log "i2c0_modalias=$(value /sys/bus/i2c/devices/i2c-0/modalias)"
 
+count=0
+while [ ! -c /dev/gpiochip0 ] && [ "$count" -lt 20 ]; do
+	sleep 1
+	count=$((count + 1))
+done
+log "gpiochip_wait_seconds=$count"
+log "gpiochip0=$( [ -c /dev/gpiochip0 ] && echo present || echo absent )"
+log "gpiochip0_label=$(value /sys/class/gpio/gpiochip0/label)"
+
+for name_path in /sys/class/regulator/regulator.*/name; do
+	[ "$(cat "$name_path" 2>/dev/null)" = "vtp" ] || continue
+	regulator_dir=${name_path%/name}
+	log "vtp_state=$(value "$regulator_dir/state")"
+	log "vtp_microvolts=$(value "$regulator_dir/microvolts")"
+	log "vtp_num_users=$(value "$regulator_dir/num_users")"
+done
+
 if [ -r /sys/kernel/debug/clk/clk_summary ]; then
 	grep -Ei 'i2c0|ap_dma' /sys/kernel/debug/clk/clk_summary |
 		while IFS= read -r line; do

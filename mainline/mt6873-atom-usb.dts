@@ -369,6 +369,18 @@
 				interrupt-controller;
 				#interrupt-cells = <1>;
 
+				regulators {
+					compatible = "mediatek,mt6360-regulator";
+
+					ldo2 {
+						regulator-name = "vtp";
+						regulator-min-microvolt = <3300000>;
+						regulator-max-microvolt = <3300000>;
+						regulator-always-on;
+						regulator-boot-on;
+					};
+				};
+
 				charger {
 					compatible = "mediatek,mt6360-chg";
 

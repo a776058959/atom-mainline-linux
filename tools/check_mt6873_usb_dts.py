@@ -1440,6 +1440,34 @@ def check_i2c5_mt6360(dts, patch_root):
             "#interrupt-cells = <1>",
         ),
     )
+    regulators = extract_braced_body(
+        mt6360,
+        r"\bregulators\s*\{",
+        "MT6360 regulator container",
+    )
+    require_tokens(
+        "MT6360 regulators",
+        regulators,
+        (
+            'compatible = "mediatek,mt6360-regulator"',
+        ),
+    )
+    ldo2 = extract_braced_body(
+        regulators,
+        r"\bldo2\s*\{",
+        "MT6360 VTP LDO2",
+    )
+    require_tokens(
+        "MT6360 VTP",
+        ldo2,
+        (
+            'regulator-name = "vtp"',
+            "regulator-min-microvolt = <3300000>",
+            "regulator-max-microvolt = <3300000>",
+            "regulator-always-on",
+            "regulator-boot-on",
+        ),
+    )
 
     charger = extract_braced_body(
         mt6360,
