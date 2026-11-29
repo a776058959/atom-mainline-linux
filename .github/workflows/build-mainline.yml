@@ -64,7 +64,7 @@ jobs:
           test -f rootfs/weston-pkg/usr/lib/weston/desktop-shell.so
           test -f rootfs/weston-pkg/usr/lib/libdisplay-info.so.3
           test -x rootfs/weston-pkg/usr/bin/seatd
-          test -L rootfs/weston-pkg/usr/lib/libseat.so.1
+          test -e rootfs/weston-pkg/usr/lib/libseat.so.1
           file rootfs/init rootfs/bin/busybox \
             rootfs/weston-pkg/usr/bin/weston \
             rootfs/weston-pkg/usr/bin/weston-simple-shm \
