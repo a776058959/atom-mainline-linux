@@ -1612,6 +1612,7 @@ def check_i2c0_bus(dts, patch_root):
             "ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG",
             'clock-names = "main", "dma"',
             "clock-div = <3>",
+            "clock-frequency = <400000>",
             "pinctrl-0 = <&atom_i2c0_pins>",
             "#address-cells = <1>",
             "#size-cells = <0>",

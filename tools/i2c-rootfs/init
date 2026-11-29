@@ -18,7 +18,7 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-I2C0-V85: $*" > "$KMSG"
+	echo "ATOM-I2C0-V86: $*" > "$KMSG"
 }
 
 value()
@@ -30,8 +30,8 @@ value()
 	fi
 }
 
-log "marker=ATOM-I2C0-V85"
-log "purpose=FT3518 regulator enumeration, VTP and reset register probe"
+log "marker=ATOM-I2C0-V86"
+log "purpose=FT3518 GPIO identity, bias, reset timing and register probe"
 log "kernel=$(value /proc/version)"
 log "cmdline=$(value /proc/cmdline)"
 
@@ -63,6 +63,10 @@ done
 log "gpiochip_wait_seconds=$count"
 log "gpiochip0=$( [ -c /dev/gpiochip0 ] && echo present || echo absent )"
 log "gpiochip0_label=$(value /sys/class/gpio/gpiochip0/label)"
+for gpio_device in /dev/gpiochip*; do
+	[ -c "$gpio_device" ] || continue
+	log "gpio_device=$gpio_device"
+done
 
 log "mt6360_regulator_driver=$( [ -d /sys/bus/platform/drivers/mt6360-regulator ] && echo present || echo absent )"
 for bound_device in /sys/bus/platform/drivers/mt6360-regulator/mt6360-regulator.*; do

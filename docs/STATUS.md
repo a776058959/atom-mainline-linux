@@ -674,7 +674,15 @@ diagnostic. DT Check run `46217761456` and Build Mainline run `46217761381`
 both succeeded, including strict warning/error gates, and produced the same
 DTB hash. The V85 recovery image passed 79 structural checks and was written
 only to `recovery`; both candidate-prefix and full partition readback matched
-the expected values. V85 hardware behavior remains unverified until boot.
+the expected values.
+
+V85 later booted and registered MT6360 LDO2 as `vtp` at 3.3 V with state
+`enabled`; GPIO20 output-low and reset-release-high ioctls also returned zero.
+FT3518 still NACKed at address `0x38`. V86 therefore matches the vendor 400
+kHz I2C0 speed, adds gpio-cdev chip/line identity and output readback, requests
+the vendor reset pull-up bias with a fallback, and extends the post-reset
+chip-ID readiness window beyond two seconds. Hardware behavior remains
+unverified until V86 boots.
 
 ## Pending
 
