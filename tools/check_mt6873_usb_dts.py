@@ -57,6 +57,10 @@ EXPECTED_CLOCK_MACROS = {
         "CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO",
         1,
     ),
+    "ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO": (
+        "CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO",
+        1,
+    ),
     "ATOM_MT6873_CLK_TOP_MUX_DISP": (
         "CLK_TOP_MUX_DISP",
         5,
@@ -109,6 +113,8 @@ EXPECTED_PIN_MACROS = {
     "ATOM_MT6873_PINMUX_GPIO113_GPIO": (113, 0, "GPIO113"),
     "ATOM_MT6873_PINMUX_GPIO202_SCL5": (202, 1, "SCL5"),
     "ATOM_MT6873_PINMUX_GPIO203_SDA5": (203, 1, "SDA5"),
+    "ATOM_MT6873_PINMUX_GPIO204_SCL0": (204, 1, "SCL0"),
+    "ATOM_MT6873_PINMUX_GPIO205_SDA0": (205, 1, "SDA0"),
 }
 
 EXPECTED_POWER_DOMAIN_CONN = 2
@@ -1514,6 +1520,80 @@ def check_i2c5_mt6360(dts, patch_root):
             )
 
 
+def check_i2c0_bus(dts, patch_root):
+    clean = strip_comments(dts)
+
+    imp = extract_braced_body(
+        clean,
+        r"&imp_iic_wrap_n\s*\{",
+        "MT6873 IMP_IIC_WRAP_N provider 覆盖",
+    )
+    require_tokens(
+        "IMP_IIC_WRAP_N",
+        imp,
+        (
+            'compatible = "mediatek,mt6873-imp_iic_wrap_n"',
+            'status = "okay"',
+        ),
+    )
+
+    pins = extract_braced_body(
+        clean,
+        r"\batom_i2c0_pins:\s*mainline-i2c0-pins\s*\{",
+        "GPIO204/205 I2C0 pinmux",
+    )
+    require_tokens(
+        "I2C0 pinmux",
+        pins,
+        (
+            "ATOM_MT6873_PINMUX_GPIO204_SCL0",
+            "ATOM_MT6873_PINMUX_GPIO205_SDA0",
+        ),
+    )
+
+    i2c0 = extract_braced_body(
+        clean,
+        r"(?<![A-Za-z0-9_-])i2c@11f00000\s*\{",
+        "MT6873 I2C0 节点",
+    )
+    require_tokens(
+        "I2C0",
+        i2c0,
+        (
+            'compatible = "mediatek,mt6873-i2c"',
+            '"mediatek,mt8192-i2c"',
+            "ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO",
+            "ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG",
+            'clock-names = "main", "dma"',
+            "clock-div = <3>",
+            "pinctrl-0 = <&atom_i2c0_pins>",
+            'status = "okay"',
+        ),
+    )
+    for forbidden in ("focaltech@", "gt9886@"):
+        if forbidden in i2c0:
+            raise SystemExit(
+                "[FATAL] I2C0 总线探测阶段不得提前加入触摸客户端: "
+                + forbidden
+            )
+
+    clock_patch = read_text(
+        Path(patch_root)
+        / "0051-clk-mediatek-add-mt6873-i2c0-clock-v6.18.patch"
+    )
+    for marker in (
+        "mediatek,mt6873-imp_iic_wrap_n",
+        "CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO",
+        "imp_iic_wrap_n_ap_i2c0_cg_ro",
+        ".sta_ofs = 0xe00",
+        "CLK_OPS_PARENT_ENABLE",
+    ):
+        if marker not in clock_patch:
+            raise SystemExit(
+                "[FATAL] 0051 缺少 MT6873 I2C0 时钟链源码依据: " + marker
+            )
+
+
 def check_topology(dts):
     clean = strip_comments(dts)
     if "earlycon" in clean:
@@ -1774,9 +1854,10 @@ def main():
     check_unsupported_inherited_consumers(dts)
     check_vendor_dtbo_symbols(dts, base)
     check_i2c5_mt6360(dts, args.patch_root)
+    check_i2c0_bus(dts, args.patch_root)
     check_topology(dts)
     print(
-        "[ok] MT6873 formal DTS USB/UFS/I2C5/SMI/IOMMU/OVL/RDMA/DRM/backlight "
+        "[ok] MT6873 formal DTS USB/UFS/I2C0/I2C5/SMI/IOMMU/OVL/RDMA/DRM/backlight "
         "topology and evidence checks passed"
     )
 

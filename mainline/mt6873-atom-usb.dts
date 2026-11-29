@@ -53,6 +53,7 @@
 #define ATOM_MT6873_CLK_INFRA_AO_SSUSB_XHCI_CG	86
 #define ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG	129
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
+#define ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
 #define ATOM_MT6873_CLK_TOP_MUX_DISP		5
 #define ATOM_MT6873_CLK_MM_DISP_MUTEX0		1
 #define ATOM_MT6873_CLK_MM_DISP_OVL0		3
@@ -70,6 +71,8 @@
 #define ATOM_MT6873_PINMUX_GPIO113_GPIO	(113 << 8)
 #define ATOM_MT6873_PINMUX_GPIO202_SCL5	((202 << 8) | 1)
 #define ATOM_MT6873_PINMUX_GPIO203_SDA5	((203 << 8) | 1)
+#define ATOM_MT6873_PINMUX_GPIO204_SCL0	((204 << 8) | 1)
+#define ATOM_MT6873_PINMUX_GPIO205_SDA0	((205 << 8) | 1)
 
 #define ATOM_MT6873_POWER_DOMAIN_CONN	2
 #define ATOM_MT6873_POWER_DOMAIN_DIS	17
@@ -414,6 +417,24 @@
 			maximum-speed = "high-speed";
 			status = "okay";
 		};
+
+		/*
+		 * I2C0 is the FocalTech FT3518 touch bus. Keep the vendor
+		 * touch child out of this stage; first prove the MT6873
+		 * controller, clocks and pins with a read-only bus probe.
+		 */
+		i2c0: i2c@11f00000 {
+			compatible = "mediatek,mt6873-i2c",
+				     "mediatek,mt8192-i2c";
+			clocks = <&imp_iic_wrap_n
+				  ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
+				 <&infracfg ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG>;
+			clock-names = "main", "dma";
+			clock-div = <3>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&atom_i2c0_pins>;
+			status = "okay";
+		};
 	};
 };
 
@@ -456,6 +477,15 @@
  */
 &imp_iic_wrap_w {
 	compatible = "mediatek,mt6873-imp_iic_wrap_w";
+	status = "okay";
+};
+
+/*
+ * The inherited MT8192 node cannot supply the MT6873 AP_I2C0 gate.
+ * Reuse the upstream 0x11f02000 register area with MT6873 clock data.
+ */
+&imp_iic_wrap_n {
+	compatible = "mediatek,mt6873-imp_iic_wrap_n";
 	status = "okay";
 };
 
@@ -672,6 +702,13 @@
 		pins-bus {
 			pinmux = <ATOM_MT6873_PINMUX_GPIO202_SCL5
 				  ATOM_MT6873_PINMUX_GPIO203_SDA5>;
+		};
+	};
+
+	atom_i2c0_pins: mainline-i2c0-pins {
+		pins-bus {
+			pinmux = <ATOM_MT6873_PINMUX_GPIO204_SCL0
+				  ATOM_MT6873_PINMUX_GPIO205_SDA0>;
 		};
 	};
 

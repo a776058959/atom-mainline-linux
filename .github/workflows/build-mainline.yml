@@ -59,12 +59,26 @@ jobs:
           grep -q '^CONFIG_DRM_MEDIATEK=y$' .config
           grep -q '^CONFIG_BACKLIGHT_CLASS_DEVICE=y$' .config
           grep -q '^CONFIG_DRM_PANEL_SAMSUNG_S6E8FC01=y$' .config
+          grep -q '^CONFIG_I2C_CHARDEV=y$' .config
+          grep -q '^CONFIG_REGULATOR_MT6360=y$' .config
           grep -q '^CONFIG_SCSI_UFS_MEDIATEK=y$' .config
           grep -q '^CONFIG_MTK_SMI=y$' .config
           grep -q '^CONFIG_MTK_IOMMU=y$' .config
           grep -q '^CONFIG_PSTORE_CONSOLE=y$' .config
           grep -q '^CONFIG_PSTORE_PMSG=y$' .config
           grep -q '^CONFIG_PSTORE_RAM=y$' .config
+
+      - name: Build I2C0 diagnostic
+        run: |
+          set -eux
+          aarch64-linux-gnu-gcc \
+            -nostdlib -static -ffreestanding \
+            -fno-builtin -fno-stack-protector -O2 -Wall -Wextra -Werror \
+            -Wl,-e,_start -o i2cprobe tools/i2cprobe.c
+          file i2cprobe | tee i2cprobe.file
+          grep -q 'ARM aarch64' i2cprobe.file
+          readelf -h i2cprobe > i2cprobe.readelf
+          grep -q 'Machine:.*AArch64' i2cprobe.readelf
 
       - name: Build Image.gz and atom DTB
         run: |
@@ -81,6 +95,7 @@ jobs:
       - name: Record hashes
         run: |
           sha256sum \
+            i2cprobe \
             linux/arch/arm64/boot/Image.gz \
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb \
             > build-outputs.sha256
@@ -93,5 +108,8 @@ jobs:
           path: |
             build-mainline.log
             build-outputs.sha256
+            i2cprobe
+            i2cprobe.file
+            i2cprobe.readelf
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb

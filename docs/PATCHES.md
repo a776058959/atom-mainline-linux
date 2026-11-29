@@ -41,6 +41,7 @@ The patches apply in numeric order to a clean Linux `v6.18.59` tree.
 0048          MT6873 LARB configuration at component bind
 0049          MT6873 SMI gate clocks
 0050          S6E8FC01 standard DCS backlight
+0051          MT6873 I2C0 clock wrapper
 ```
 
 Patches are evidence-backed pieces of an in-progress port, not a claim that
