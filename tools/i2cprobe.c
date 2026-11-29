@@ -34,7 +34,9 @@ typedef long s64;
 
 #define FT3518_ADDR 0x38
 #define FT3518_RESET_GPIO 20
+#define FT3518_IRQ_GPIO 21
 
+#define GPIOHANDLE_REQUEST_INPUT (1U << 0)
 #define GPIOHANDLE_REQUEST_OUTPUT (1U << 1)
 #define GPIOHANDLE_REQUEST_BIAS_PULL_UP (1U << 5)
 
@@ -287,6 +289,78 @@ static void clear_bytes(void *data, u64 size)
 		bytes[i] = 0;
 }
 
+static long configure_touch_irq(void)
+{
+	struct gpiohandle_request request;
+	struct gpiohandle_data values;
+	const char label[] = "atom-touch-irq";
+	long chip_fd;
+	long handle_fd;
+	long ret;
+	u32 i;
+
+	chip_fd = sys_open("/dev/gpiochip0");
+	out_ret("open /dev/gpiochip0 for IRQ", chip_fd);
+	if (chip_fd < 0)
+		return chip_fd;
+
+	clear_bytes(&request, sizeof(request));
+	request.lineoffsets[0] = FT3518_IRQ_GPIO;
+	request.flags = GPIOHANDLE_REQUEST_INPUT |
+			GPIOHANDLE_REQUEST_BIAS_PULL_UP;
+	for (i = 0; label[i] && i < sizeof(request.consumer_label) - 1; i++)
+		request.consumer_label[i] = label[i];
+	request.lines = 1;
+	request.fd = -1;
+
+	ret = sys_ioctl(chip_fd, GPIO_GET_LINEHANDLE_IOCTL, &request);
+	out_ret("GPIO21 request input bias-pull-up", ret);
+	if (ret) {
+		clear_bytes(&request, sizeof(request));
+		request.lineoffsets[0] = FT3518_IRQ_GPIO;
+		request.flags = GPIOHANDLE_REQUEST_INPUT;
+		for (i = 0; label[i] && i < sizeof(request.consumer_label) - 1; i++)
+			request.consumer_label[i] = label[i];
+		request.lines = 1;
+		request.fd = -1;
+		ret = sys_ioctl(chip_fd, GPIO_GET_LINEHANDLE_IOCTL, &request);
+		out_ret("GPIO21 fallback request input", ret);
+	}
+
+	sys_close(chip_fd);
+	if (ret)
+		return ret;
+
+	handle_fd = request.fd;
+	clear_bytes(&values, sizeof(values));
+	ret = sys_ioctl(
+		handle_fd,
+		GPIOHANDLE_GET_LINE_VALUES_IOCTL,
+		&values);
+	out_ret("GPIO21 initial input readback", ret);
+	if (ret) {
+		sys_close(handle_fd);
+		return ret;
+	}
+	out_dec("GPIO21 initial value=", values.values[0]);
+	return handle_fd;
+}
+
+static void log_touch_irq_value(long fd, const char *what)
+{
+	struct gpiohandle_data values;
+	long ret;
+
+	if (fd < 0)
+		return;
+
+	clear_bytes(&values, sizeof(values));
+	ret = sys_ioctl(fd, GPIOHANDLE_GET_LINE_VALUES_IOCTL, &values);
+	out_ret(what, ret);
+	if (!ret)
+		out_dec("GPIO21 value=", values.values[0]);
+}
+
 static long pulse_touch_reset(void)
 {
 	struct gpiohandle_request request;
@@ -415,6 +489,7 @@ static int run(void)
 	};
 	long fd;
 	long reset_fd;
+	long irq_fd;
 	long ret;
 	u32 successful = 0;
 	u32 i;
@@ -422,14 +497,18 @@ static int run(void)
 	u32 ready_attempts = 0;
 
 	out("===== i2cprobe begin =====\n");
+	irq_fd = configure_touch_irq();
 	reset_fd = pulse_touch_reset();
 	out_ret("FT3518 reset sequence", reset_fd < 0 ? reset_fd : 0);
+	log_touch_irq_value(irq_fd, "GPIO21 input after reset release");
 
 	fd = sys_open("/dev/i2c-0");
 	out_ret("open /dev/i2c-0", fd);
 	if (fd < 0) {
 		if (reset_fd >= 0)
 			sys_close(reset_fd);
+		if (irq_fd >= 0)
+			sys_close(irq_fd);
 		return 1;
 	}
 
@@ -478,6 +557,8 @@ static int run(void)
 	sys_close(fd);
 	if (reset_fd >= 0)
 		sys_close(reset_fd);
+	if (irq_fd >= 0)
+		sys_close(irq_fd);
 	out("===== i2cprobe end =====\n");
 	return successful ? 0 : 1;
 }

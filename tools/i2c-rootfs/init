@@ -18,7 +18,7 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-I2C0-V86: $*" > "$KMSG"
+	echo "ATOM-I2C0-V87: $*" > "$KMSG"
 }
 
 value()
@@ -30,8 +30,8 @@ value()
 	fi
 }
 
-log "marker=ATOM-I2C0-V86"
-log "purpose=FT3518 GPIO identity, bias, reset timing and register probe"
+log "marker=ATOM-I2C0-V87"
+log "purpose=FT3518 IRQ bias, ACK status, clocks and register probe"
 log "kernel=$(value /proc/version)"
 log "cmdline=$(value /proc/cmdline)"
 
@@ -81,6 +81,11 @@ for name_path in /sys/class/regulator/regulator.*/name; do
 	regulator_name=$(head -n 1 "$name_path" 2>/dev/null)
 	regulator_count=$((regulator_count + 1))
 	log "regulator_name=$regulator_name"
+	case "$regulator_name" in
+	VIO18|VIO28|VCN18|VCN33_1_WIFI|VCN33_2_WIFI|VCAMIO|VFE28)
+		log "rail_name=$regulator_name state=$(value "$regulator_dir/state") microvolts=$(value "$regulator_dir/microvolts") num_users=$(value "$regulator_dir/num_users")"
+		;;
+	esac
 	[ "$regulator_name" = "vtp" ] || continue
 	vtp_found=1
 	regulator_dir=${name_path%/name}
@@ -92,7 +97,7 @@ log "regulator_count=$regulator_count"
 log "vtp_found=$vtp_found"
 
 if [ -r /sys/kernel/debug/clk/clk_summary ]; then
-	grep -Ei 'i2c0|ap_dma' /sys/kernel/debug/clk/clk_summary |
+	grep -Ei 'i2c0|i2c5|ap_dma' /sys/kernel/debug/clk/clk_summary |
 		while IFS= read -r line; do
 			log "clk=$line"
 		done
