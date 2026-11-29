@@ -64,6 +64,9 @@ jobs:
           grep -q '^CONFIG_SCSI_UFS_MEDIATEK=y$' .config
           grep -q '^CONFIG_MTK_SMI=y$' .config
           grep -q '^CONFIG_MTK_IOMMU=y$' .config
+          grep -q '^CONFIG_OVERLAY_FS=y$' .config
+          grep -q '^CONFIG_CGROUPS=y$' .config
+          grep -q '^CONFIG_PID_NS=y$' .config
           grep -q '^CONFIG_PSTORE_CONSOLE=y$' .config
           grep -q '^CONFIG_PSTORE_PMSG=y$' .config
           grep -q '^CONFIG_PSTORE_RAM=y$' .config

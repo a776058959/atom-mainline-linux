@@ -1,0 +1,219 @@
+#!/bin/sh
+
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+/bin/busybox --install -s /bin 2>/dev/null
+
+mkdir -p /proc /sys /dev /run /tmp /overlay
+mount -t devtmpfs devtmpfs /dev 2>/dev/null ||
+	mount -t tmpfs tmpfs /dev 2>/dev/null
+[ -c /dev/console ] || mknod -m 600 /dev/console c 5 1 2>/dev/null
+[ -c /dev/kmsg ] || mknod -m 600 /dev/kmsg c 1 11 2>/dev/null
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+
+KMSG=/dev/kmsg
+[ -w "$KMSG" ] || KMSG=/dev/console
+
+log()
+{
+	echo "ATOM-SYSTEMD-V88: $*" > "$KMSG"
+}
+
+value()
+{
+	if [ -r "$1" ]; then
+		head -n 1 "$1" 2>/dev/null
+	else
+		echo unavailable
+	fi
+}
+
+log_file()
+{
+	local file="$1"
+	local prefix="$2"
+	local limit="$3"
+	local line
+
+	if [ ! -r "$file" ]; then
+		log "${prefix}=unavailable"
+		return
+	fi
+
+	tail -n "$limit" "$file" 2>/dev/null |
+		while IFS= read -r line; do
+			log "${prefix}=${line}"
+		done
+}
+
+cleanup_mounts()
+{
+	umount /newroot/dev/pts 2>/dev/null
+	umount /newroot/dev/shm 2>/dev/null
+	umount /newroot/dev 2>/dev/null
+	umount /newroot/sys/fs/cgroup 2>/dev/null
+	umount /newroot/sys 2>/dev/null
+	umount /newroot/proc 2>/dev/null
+	umount /newroot/run 2>/dev/null
+	umount /newroot/tmp 2>/dev/null
+	umount /newroot 2>/dev/null
+	umount /overlay 2>/dev/null
+	umount /arch 2>/dev/null
+}
+
+log "marker=ATOM-SYSTEMD-V88"
+log "purpose=read-only Arch lowerdir with volatile systemd overlay"
+log "kernel=$(value /proc/version)"
+log "cmdline=$(value /proc/cmdline)"
+
+echo 1 > /proc/sys/kernel/sysrq 2>/dev/null
+(
+	sleep 150
+	log "watchdog=expired; forcing controlled panic"
+	echo c > /proc/sysrq-trigger 2>/dev/null
+) &
+watchdog_pid=$!
+
+count=0
+while [ ! -b /dev/sdc58 ] && [ "$count" -lt 60 ]; do
+	sleep 1
+	count=$((count + 1))
+done
+log "ufs_cust_wait_seconds=$count"
+if [ ! -b /dev/sdc58 ]; then
+	log "ufs_cust_device=absent"
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
+
+mkdir -p /arch /overlay/upper /overlay/work /newroot
+mount -t ext4 -o ro,noload /dev/sdc58 /arch
+mount_rc=$?
+log "cust_mount_rc=$mount_rc"
+if [ "$mount_rc" -ne 0 ]; then
+	log "cust_mount=failed"
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
+log "cust_os=$(tr '\n' ',' < /arch/etc/os-release 2>/dev/null)"
+
+mount -t tmpfs -o mode=0755 tmpfs /overlay
+overlay_rc=1
+mount -t overlay overlay \
+	-o lowerdir=/arch,upperdir=/overlay/upper,workdir=/overlay/work \
+	/newroot
+overlay_rc=$?
+log "overlay_mount_rc=$overlay_rc"
+if [ "$overlay_rc" -ne 0 ]; then
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
+
+log "systemd_version=$(chroot /newroot /usr/lib/systemd/systemd --version 2>/dev/null | head -n 1)"
+
+mkdir -p /newroot/proc /newroot/sys /newroot/dev
+mkdir -p /newroot/run /newroot/tmp /newroot/dev/pts /newroot/dev/shm
+mount -t proc proc /newroot/proc
+mount -t sysfs sysfs /newroot/sys
+mount --bind /dev /newroot/dev
+mkdir -p /newroot/sys/fs/cgroup
+mount -t cgroup2 cgroup2 /newroot/sys/fs/cgroup
+mount -t tmpfs -o mode=0755 tmpfs /newroot/run
+mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp
+mkdir -p /newroot/run/systemd
+echo atom-systemd-test > /newroot/run/systemd/container
+
+mkdir -p /newroot/etc/systemd/system
+for unit in \
+	p2-log-early.service \
+	p2-log-multi.service \
+	p2-screen.service \
+	p2-console.service \
+	sshd.service \
+	systemd-networkd.service \
+	systemd-networkd.socket \
+	systemd-networkd-wait-online.service \
+	systemd-resolved.service \
+	systemd-timesyncd.service \
+	serial-getty@ttyGS0.service \
+	serial-getty@ttyS0.service \
+	getty@ttyGS0.service; do
+	ln -sf /dev/null "/newroot/etc/systemd/system/$unit"
+done
+
+cat > /newroot/etc/systemd/system/atom-systemd-ready.service <<'EOF'
+[Unit]
+Description=Atom systemd multi-user diagnostic marker
+After=basic.target local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "ATOM-SYSTEMD-V88: multi_user_reached=yes" >/dev/kmsg; touch /run/atom-systemd-ready'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+mkdir -p /newroot/etc/systemd/system/multi-user.target.wants
+ln -sf ../atom-systemd-ready.service \
+	/newroot/etc/systemd/system/multi-user.target.wants/atom-systemd-ready.service
+
+rm -f /newroot/run/atom-systemd-ready /tmp/systemd-console.log
+export SYSTEMD_LOG_TARGET=kmsg
+export SYSTEMD_LOG_LEVEL=info
+export TERM=vt100
+
+log "systemd_launch=begin"
+container=atom-systemd-test \
+	timeout 90 unshare --pid --fork --mount-proc \
+	chroot /newroot /usr/lib/systemd/systemd \
+		--system --unit=multi-user.target \
+		> /tmp/systemd-console.log 2>&1 &
+systemd_pid=$!
+log "systemd_launch_pid=$systemd_pid"
+
+ready=no
+count=0
+while [ "$count" -lt 75 ]; do
+	if [ -e /newroot/run/atom-systemd-ready ]; then
+		ready=yes
+		break
+	fi
+	kill -0 "$systemd_pid" 2>/dev/null || break
+	sleep 1
+	count=$((count + 1))
+done
+log "systemd_wait_seconds=$count"
+log "systemd_multi_user_ready=$ready"
+log "systemd_alive=$(kill -0 "$systemd_pid" 2>/dev/null && echo yes || echo no)"
+
+if [ "$ready" = yes ]; then
+	sleep 5
+fi
+
+kill "$systemd_pid" 2>/dev/null
+sleep 2
+kill -9 "$systemd_pid" 2>/dev/null
+wait "$systemd_pid" 2>/dev/null
+systemd_rc=$?
+log "systemd_exit_status=$systemd_rc"
+log "systemd_ready_file=$( [ -e /newroot/run/atom-systemd-ready ] && echo present || echo absent )"
+log_file /tmp/systemd-console.log systemd_console 240
+
+cleanup_mounts
+log "mount_cleanup=complete"
+kill "$watchdog_pid" 2>/dev/null
+log "watchdog=cancelled"
+log "forcing one controlled panic to preserve the systemd diagnostic log"
+echo c > /proc/sysrq-trigger 2>/dev/null
+
+while :; do
+	sleep 60
+done
