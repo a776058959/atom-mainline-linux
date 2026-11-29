@@ -16,6 +16,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 typedef unsigned long u64;
+typedef int s32;
 typedef long s64;
 
 #define SYS_ioctl 29
@@ -50,7 +51,7 @@ typedef long s64;
 	(((dir) << _IOC_DIRSHIFT) | ((type) << _IOC_TYPESHIFT) | \
 	 ((nr) << _IOC_NRSHIFT) | ((size) << _IOC_SIZESHIFT))
 #define _IOWR(type, nr, size) \
-	_IOC(_IOC_READ | _IOC_WRITE, type, nr, size)
+	_IOC(_IOC_READ | _IOC_WRITE, type, nr, sizeof(size))
 
 struct i2c_msg {
 	u16 addr;
