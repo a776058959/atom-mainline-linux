@@ -659,7 +659,10 @@ V83 later booted and proved the I2C controller path: `/dev/i2c-0` registered
 as `i2c-mt65xx`, GPIO204/205 were owned by the controller, and the FT3518
 register transactions completed with `-ENXIO`, meaning an address NACK rather
 than a timeout. V84 adds the MT6360 LDO2 VTP regulator and a userspace GPIO20
-reset pulse before probing the controller again.
+reset pulse before probing the controller again. V84 DT Check run
+`46214710167` and Build Mainline run `46215262666` passed, and the final
+recovery-only image passed 79 structural checks. Its hardware behavior is not
+yet verified.
 
 ## Pending
 
