@@ -697,10 +697,20 @@ IO-rail state logging. DT Check run `46232105871` and Build Mainline run
 flashed. Touch is now a deferred item while the next core subsystems are
 brought up.
 
+V88 pivots to the persistent-userland milestone. The `cust` Arch rootfs is
+mounted read-only as the lower layer of a tmpfs overlay, then systemd is run as
+PID 1 inside a new PID namespace. Rootfs persistent-log, display, network,
+sshd and getty services are masked so the probe cannot write storage or take
+over the host initramfs. Build Mainline run `46234673880` succeeded with the
+new overlay/cgroup/namespace configuration. The V88 image passed 79 checks and
+was written only to `recovery`; candidate-prefix and full-partition readback
+matched. The image has not yet been booted.
+
 ## Pending
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
-- persistent Arch Linux userspace and display-manager/session startup;
+- persistent Arch Linux userspace and display-manager/session startup (V88
+  read-only/tmpfs-overlay systemd probe flashed, pending hardware validation);
 - display input devices, seat assignment and interactive clients (touch is
   deferred until core rootfs, GPU/IOMMU, panel power and suspend/resume work);
 - Weston GL/GPU rendering and Panfrost;
