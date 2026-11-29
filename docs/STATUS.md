@@ -646,6 +646,14 @@ compositor. Weston used Pixman software rendering. Physical input, GPU
 acceleration, a persistent desktop root filesystem and suspend/resume remain
 unverified.
 
+I2C0 touch investigation confirmed that the active device is a FocalTech
+FT3518 at address `0x38`, while the Goodix node is disabled. Patch 0051 adds
+the vendor-backed `imp_iic_wrap_n` clock provider, formal DTS recreates I2C0
+with verified register/interrupt/clock/pin resources, and V83 adds a
+read-only FT3518 register probe. DT Check run `46211650005` and Build
+Mainline run `46210768565` passed. V83 was assembled but has not yet been
+flashed or booted.
+
 ## Pending
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
