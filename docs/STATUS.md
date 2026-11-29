@@ -681,8 +681,11 @@ V85 later booted and registered MT6360 LDO2 as `vtp` at 3.3 V with state
 FT3518 still NACKed at address `0x38`. V86 therefore matches the vendor 400
 kHz I2C0 speed, adds gpio-cdev chip/line identity and output readback, requests
 the vendor reset pull-up bias with a fallback, and extends the post-reset
-chip-ID readiness window beyond two seconds. Hardware behavior remains
-unverified until V86 boots.
+chip-ID readiness window beyond two seconds. DT Check run `46228104185` and
+Build Mainline run `46228104367` both succeeded and produced the same DTB. The
+V86 image passed 79 structural checks and was written only to `recovery`;
+candidate-prefix and full-partition readback matched the expected values.
+Hardware behavior remains unverified until V86 boots.
 
 ## Pending
 
