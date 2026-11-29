@@ -609,3 +609,120 @@ OVL IRQ          1356
 No vblank timeout, OOM, WARN, BUG, Oops or display fault occurred. This proves
 sustained short-duration page flipping, not multi-hour stability or memory
 pressure under many independent buffers.
+
+## V75 standard panel backlight
+
+Patch 0050 registers the panel's vendor-confirmed DCS `0x51` brightness
+command as a standard backlight device. V75 booted the resulting image and
+registered:
+
+```text
+backlight device  14010000.dsi.0
+max_brightness    2047
+```
+
+Every requested brightness level (`0`, `64`, `256`, `512`, `1024`, `2047`
+and the restored `1023`) read back exactly, and the user observed normal
+brightness changes. DSI IRQ advanced from 33 to 47 without a brightness
+transfer failure, vblank timeout or display fault.
+
+## V76 sustained KMS stress
+
+V76 reused the V75 kernel and DTB and completed:
+
+```text
+12,000 page flips
+216 seconds of measured stress
+12 full-size buffer churn cycles
+48 dumb buffers created and released
+DMA-BUF final state: 0 objects, 0 bytes
+```
+
+All 20 progress checkpoints completed. Memory stayed stable
+(`MemAvailable` 5,708,340 kB to 5,688,740 kB), OVL IRQ reached 12,854, and
+the OVL/RDMA/LARB/SMI state remained valid. The user observed no hang,
+corruption, abnormal color block or unsolicited reboot.
+
+## V77-V79 Weston permission path
+
+V77 and V78 used an Arch Linux ARM rootfs on partition `sdc58` as a read-only
+`chroot` and bind-mounted a trimmed Weston 15.0.1 package from tmpfs. V78
+proved that Weston loaded its DRM backend but failed before display setup:
+
+```text
+Trying libseat launcher...
+[libseat/libseat.c:52] No backend matched name 'builtin'
+fatal: failed to create compositor backend
+```
+
+V79 added Arch `seatd 0.9.3` and used `LIBSEAT_BACKEND=seatd`. Hardware logs
+then showed:
+
+```text
+Seat opened with backend 'seatd'
+libseat: session control granted
+using /dev/dri/card0
+DRM: supports atomic modesetting
+Output 'DSI-1' enabled with head(s) DSI-1
+```
+
+Weston remained alive until the test harness stopped it. The screen did not
+show the animation because the harness waited for
+`/mnt/weston-runtime/wayland-0`, while `XDG_RUNTIME_DIR=/run/user/0` placed
+the actual socket at `/run/user/0/wayland-0`. Consequently the log recorded
+`weston_simple_shm=not_started`.
+
+## V80 animated Weston client
+
+V80 fixed only the test harness:
+
+- Weston uses an explicit `--socket=wayland-0`;
+- the harness waits for `/run/user/0/wayland-0`;
+- `weston-simple-shm` runs with the matching `WAYLAND_DISPLAY` and
+  `XDG_RUNTIME_DIR`;
+- client liveness and exit status are logged.
+
+Hardware logs showed the socket present after one second,
+`weston_simple_shm_alive=yes`, and OVL interrupts increasing from 7 to 3,552
+over the run. The user observed the 256x256 animated SHM client on the
+blue-gray Weston background.
+
+## V81 fullscreen stacking result
+
+V81 launched `weston-fullscreen -f` and then `weston-simple-shm`. Both clients
+remained alive and the user saw the fullscreen test pattern, but OVL interrupts
+stayed at 535 between the 30-second and 60-second snapshots. The fullscreen
+toplevel remained above the normal animated client, so the small client did
+not contribute sustained updates. This was a test layering issue, not a
+display-driver failure.
+
+## V82 sequential fullscreen and animation
+
+V82 runs the clients in sequence:
+
+1. `weston-fullscreen -f` for approximately 15 seconds;
+2. terminate the fullscreen client;
+3. run `weston-simple-shm` for approximately 60 seconds.
+
+The V82 log recorded:
+
+```text
+weston_fullscreen_alive=yes
+phase=fullscreen-15s
+weston_fullscreen_phase=complete
+weston_simple_shm_alive=yes
+phase=animation-30s
+phase=animation-60s
+```
+
+OVL IRQ advanced from 535 during the fullscreen phase to 2,275 at animation
+30 seconds and 4,023 at animation 60 seconds. DSI remained
+`connected enabled=enabled dpms=On`. No IOMMU fault, display underflow,
+vblank timeout or driver warning occurred. The user directly observed the
+fullscreen pattern followed by the changing color animation window on the
+blue-gray background.
+
+V82 completed the mainline display chain from DRM/KMS through a real Wayland
+compositor and SHM clients. It used Weston's Pixman software renderer; physical
+input, GPU acceleration, a persistent desktop root filesystem and
+suspend/resume remain separate milestones.

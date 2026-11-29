@@ -616,10 +616,42 @@ initramfs and diagnostic markers contain no `V60` string. The decompressed
 kernel contains three plain `v60` occurrences, all from the unrelated upstream
 `5p49v60` regulator driver name. It was not a V60 test marker left in the image.
 
+V77-V79 brought up Weston 15.0.1 from a read-only Arch Linux ARM rootfs on
+`sdc58`. V78 proved the libseat `builtin` backend was unavailable. V79 added
+Arch `seatd 0.9.3`; libseat then granted session control, Weston opened
+`/dev/dri/card0` with atomic modesetting and enabled `DSI-1`. Weston stayed
+alive until the harness stopped it.
+
+The first runs did not display an animated client because the test harness
+waited on the wrong Wayland socket path. V80 moved the check to
+`/run/user/0/wayland-0`, explicitly selected `wayland-0`, and launched
+`weston-simple-shm`. Hardware logs showed the client alive and OVL IRQ
+increasing from 7 to 3,552; the user observed the animated 256x256 client on
+the Weston background.
+
+V81 launched the fullscreen client and animation client together. Both lived,
+but the fullscreen toplevel covered the normal client and OVL IRQ did not
+advance between the 30-second and 60-second snapshots. V82 therefore tested
+them sequentially: approximately 15 seconds of fullscreen output followed by
+approximately 60 seconds of animation.
+
+V82 directly logged both phases and `weston_simple_shm_alive=yes`. OVL IRQ
+advanced from 535 in the fullscreen phase to 2,275 at animation 30 seconds and
+4,023 at animation 60 seconds. DSI remained connected and enabled, with no
+IOMMU fault, underflow, vblank timeout or driver warning. The user observed
+the fullscreen pattern and then the changing color animation window.
+
+The mainline display stack is now hardware-validated through a real Wayland
+compositor. Weston used Pixman software rendering. Physical input, GPU
+acceleration, a persistent desktop root filesystem and suspend/resume remain
+unverified.
+
 ## Pending
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
-- Weston or another full userspace compositor;
+- persistent Arch Linux userspace and display-manager/session startup;
+- display input devices, seat assignment and interactive clients;
+- Weston GL/GPU rendering and Panfrost;
 - complete vendor PQ component chain and routing;
 - MT6873 SMI traffic validation, LARB0 WRR handling and legacy IOMMU bank
   fault-reporting;
