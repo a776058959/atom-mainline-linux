@@ -18,7 +18,7 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-I2C0-V83: $*" > "$KMSG"
+	echo "ATOM-I2C0-V84: $*" > "$KMSG"
 }
 
 value()
@@ -30,8 +30,8 @@ value()
 	fi
 }
 
-log "marker=ATOM-I2C0-V83"
-log "purpose=read-only FocalTech FT3518 I2C0 register probe"
+log "marker=ATOM-I2C0-V84"
+log "purpose=FT3518 VTP and reset register probe"
 log "kernel=$(value /proc/version)"
 log "cmdline=$(value /proc/cmdline)"
 
