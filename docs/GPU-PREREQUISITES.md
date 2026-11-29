@@ -22,6 +22,7 @@ platform code uses the MT6873-family name.
 ## Validation
 
 ```text
+validated code commit 1d27f7d
 Build Mainline run  46288340611  success
 DT Check run        46288285093  success
 
