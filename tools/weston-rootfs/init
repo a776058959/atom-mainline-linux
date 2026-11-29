@@ -59,17 +59,17 @@ snapshot()
 	log "fb0=$( [ -e /dev/fb0 ] && echo present || echo absent )"
 	log "cust_mount=$(grep -q ' /arch ' /proc/mounts && echo mounted || echo absent)"
 	log "package_mount=$(grep -q ' /arch/mnt/weston-pkg ' /proc/mounts && echo mounted || echo absent)"
-	log "mem_available=$(awk '/^MemAvailable:/ { print $2 \" kB\"; exit }' /proc/meminfo 2>/dev/null)"
+	log "mem_available=$(sed -n 's/^MemAvailable:[[:space:]]*//p' /proc/meminfo 2>/dev/null)"
 	connector=/sys/class/drm/card0-DSI-1
 	log "connector_status=$(value "$connector/status") enabled=$(value "$connector/enabled") dpms=$(value "$connector/dpms")"
 	log_file /proc/fb fb 20
 	log_file /proc/interrupts interrupts 180
-	log_file /mnt/weston-runtime/weston-help.log weston_help 180
-	log_file /mnt/weston-runtime/weston-console.log weston_console 180
-	log_file /mnt/weston-runtime/weston.log weston 360
-	log_file /mnt/weston-runtime/weston-client.log weston_client 120
-	if [ -r /mnt/weston-runtime/drm-state ]; then
-		log_file /mnt/weston-runtime/drm-state drm_state 220
+	log_file /arch/mnt/weston-runtime/weston-help.log weston_help 180
+	log_file /arch/mnt/weston-runtime/weston-console.log weston_console 180
+	log_file /arch/mnt/weston-runtime/weston.log weston 360
+	log_file /arch/mnt/weston-runtime/weston-client.log weston_client 120
+	if [ -r /arch/mnt/weston-runtime/drm-state ]; then
+		log_file /arch/mnt/weston-runtime/drm-state drm_state 220
 	fi
 }
 
@@ -155,7 +155,12 @@ while [ ! -S /arch/mnt/weston-runtime/wayland-0 ] &&
 	count=$((count + 1))
 done
 log "wayland_socket_wait_seconds=$count"
-log "weston_alive=$(kill -0 "$weston_pid" 2>/dev/null && echo yes || echo no)"
+if kill -0 "$weston_pid" 2>/dev/null; then
+	log "weston_alive=yes"
+else
+	wait "$weston_pid"
+	log "weston_alive=no weston_exit_status=$?"
+fi
 
 client_pid=
 if [ -S /arch/mnt/weston-runtime/wayland-0 ] &&
