@@ -103,7 +103,7 @@ jobs:
             2>&1 | tee dtbs-check.log
 
           if grep -Eiq \
-            'yamllint: error|(^|: )(warning( |:)|error:)|Traceback' \
+            'yamllint: error|(^|: )(warning( |:)|error:)|conditional failed|is a required property|is not one of|from schema \$id:|Traceback' \
             dt-binding-check.log dtbs-check.log; then
             echo '[FATAL] DT checks reported warnings, errors or schema messages'
             exit 1

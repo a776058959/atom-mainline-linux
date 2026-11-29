@@ -1572,11 +1572,16 @@ def check_i2c0_bus(dts, patch_root):
         (
             'compatible = "mediatek,mt6873-i2c"',
             '"mediatek,mt8192-i2c"',
+            "reg = <0 0x11f00000 0 0x1000>",
+            "<0 0x10217080 0 0x80>",
+            "GIC_SPI 112 IRQ_TYPE_LEVEL_HIGH 0",
             "ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO",
             "ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG",
             'clock-names = "main", "dma"',
             "clock-div = <3>",
             "pinctrl-0 = <&atom_i2c0_pins>",
+            "#address-cells = <1>",
+            "#size-cells = <0>",
             'status = "okay"',
         ),
     )
@@ -1602,6 +1607,21 @@ def check_i2c0_bus(dts, patch_root):
             raise SystemExit(
                 "[FATAL] 0051 缺少 MT6873 I2C0 时钟链源码依据: " + marker
             )
+
+
+def check_mt6873_rdma_schema(patch_root):
+    patch = read_text(
+        Path(patch_root)
+        / "0052-dt-bindings-drm-allow-mt6873-rdma-fifo-v6.18.patch"
+    )
+    require_tokens(
+        "MT6873 RDMA schema",
+        patch,
+        (
+            "mediatek,rdma-fifo-size of mt6873-rdma0 is 35K",
+            "enum: [35840, 8192, 5120, 2048]",
+        ),
+    )
 
 
 def check_topology(dts):
@@ -1865,6 +1885,7 @@ def main():
     check_vendor_dtbo_symbols(dts, base)
     check_i2c5_mt6360(dts, args.patch_root)
     check_i2c0_bus(dts, args.patch_root)
+    check_mt6873_rdma_schema(args.patch_root)
     check_topology(dts)
     print(
         "[ok] MT6873 formal DTS USB/UFS/I2C0/I2C5/SMI/IOMMU/OVL/RDMA/DRM/backlight "

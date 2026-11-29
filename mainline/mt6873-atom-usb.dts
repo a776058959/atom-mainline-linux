@@ -428,6 +428,9 @@
 		i2c@11f00000 {
 			compatible = "mediatek,mt6873-i2c",
 				     "mediatek,mt8192-i2c";
+			reg = <0 0x11f00000 0 0x1000>,
+			      <0 0x10217080 0 0x80>;
+			interrupts = <GIC_SPI 112 IRQ_TYPE_LEVEL_HIGH 0>;
 			clocks = <&imp_iic_wrap_n
 				  ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO>,
 				 <&infracfg ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG>;
@@ -435,6 +438,8 @@
 			clock-div = <3>;
 			pinctrl-names = "default";
 			pinctrl-0 = <&atom_i2c0_pins>;
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "okay";
 		};
 	};
