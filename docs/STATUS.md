@@ -687,11 +687,22 @@ V86 image passed 79 structural checks and was written only to `recovery`;
 candidate-prefix and full-partition readback matched the expected values.
 Hardware behavior remains unverified until V86 boots.
 
+V86 later booted and confirmed the SoC PIO mapping and reset path:
+`gpiochip0` is `pinctrl_paris` with 228 lines, GPIO20 pull-up/output request
+succeeded, and the output readback was 1. FT3518 still NACKed after ten
+400 kHz attempts. V87 adds the vendor-style GPIO21 input pull-up, exact
+`irq_stat` logging in the MediaTek I2C driver, I2C5 clock baseline and relevant
+IO-rail state logging. DT Check run `46232105871` and Build Mainline run
+`46232105682` succeeded; the recovery-only image passed 79 checks and was
+flashed. Touch is now a deferred item while the next core subsystems are
+brought up.
+
 ## Pending
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
 - persistent Arch Linux userspace and display-manager/session startup;
-- display input devices, seat assignment and interactive clients;
+- display input devices, seat assignment and interactive clients (touch is
+  deferred until core rootfs, GPU/IOMMU, panel power and suspend/resume work);
 - Weston GL/GPU rendering and Panfrost;
 - complete vendor PQ component chain and routing;
 - MT6873 SMI traffic validation, LARB0 WRR handling and legacy IOMMU bank
