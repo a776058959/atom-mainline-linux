@@ -652,7 +652,8 @@ the vendor-backed `imp_iic_wrap_n` clock provider, formal DTS recreates I2C0
 with verified register/interrupt/clock/pin resources, and V83 adds a
 read-only FT3518 register probe. DT Check run `46211650005` and Build
 Mainline run `46210768565` passed. V83 was assembled but has not yet been
-flashed or booted.
+booted. The image was then written only to `recovery`, with matching candidate
+prefix readback; the phone remained in Android.
 
 ## Pending
 
