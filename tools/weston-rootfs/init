@@ -67,6 +67,7 @@ snapshot()
 	log_file /arch/mnt/weston-runtime/weston-help.log weston_help 180
 	log_file /arch/mnt/weston-runtime/weston-console.log weston_console 180
 	log_file /arch/mnt/weston-runtime/weston.log weston 360
+	log_file /arch/mnt/weston-runtime/seatd.log seatd 120
 	log_file /arch/mnt/weston-runtime/weston-client.log weston_client 120
 	if [ -r /arch/mnt/weston-runtime/drm-state ]; then
 		log_file /arch/mnt/weston-runtime/drm-state drm_state 220
@@ -114,16 +115,19 @@ mount -t tmpfs tmpfs /arch/mnt
 mkdir -p /arch/mnt/weston-pkg /arch/mnt/weston-runtime /arch/mnt/cache
 mount --bind /weston-pkg /arch/mnt/weston-pkg
 chmod 0700 /arch/mnt/weston-runtime
+mount -t tmpfs tmpfs /arch/run
+mkdir -p /arch/run/user/0
+chmod 0700 /arch/run/user/0
 mount --bind /proc /arch/proc
 mount --bind /sys /arch/sys
 mount --bind /dev /arch/dev
 log "cust_mount=mounted package_mount=mounted"
 
 export HOME=/root
-export XDG_RUNTIME_DIR=/mnt/weston-runtime
+export XDG_RUNTIME_DIR=/run/user/0
 export XDG_CACHE_HOME=/mnt/cache
 export XDG_SEAT=seat0
-export LIBSEAT_BACKEND=builtin
+export LIBSEAT_BACKEND=seatd
 export LD_LIBRARY_PATH=/mnt/weston-pkg/usr/lib
 export PATH=/mnt/weston-pkg/usr/bin:/mnt/weston-pkg/usr/lib/weston:/usr/bin:/bin
 export WESTON_DATA_DIR=/mnt/weston-pkg/usr/share/weston
@@ -132,6 +136,21 @@ export WESTON_MODULE_MAP="drm-backend.so=/mnt/weston-pkg/usr/lib/libweston-15/dr
 chroot /arch /mnt/weston-pkg/usr/bin/weston --help \
 	> /arch/mnt/weston-runtime/weston-help.log 2>&1
 log "weston_help_status=$?"
+
+SEATD_VTBOUND=0 \
+	chroot /arch /mnt/weston-pkg/usr/bin/seatd -g root -l debug \
+	> /arch/mnt/weston-runtime/seatd.log 2>&1 &
+seatd_pid=$!
+log "seatd_pid=$seatd_pid"
+
+count=0
+while [ ! -S /arch/run/seatd.sock ] && [ "$count" -lt 10 ]; do
+	sleep 1
+	kill -0 "$seatd_pid" 2>/dev/null || break
+	count=$((count + 1))
+done
+log "seatd_socket_wait_seconds=$count"
+log "seatd_alive=$(kill -0 "$seatd_pid" 2>/dev/null && echo yes || echo no)"
 
 log "weston_launch=begin"
 chroot /arch /mnt/weston-pkg/usr/bin/weston \
@@ -190,6 +209,9 @@ fi
 kill "$weston_pid" 2>/dev/null
 sleep 2
 kill -9 "$weston_pid" 2>/dev/null
+kill "$seatd_pid" 2>/dev/null
+sleep 1
+kill -9 "$seatd_pid" 2>/dev/null
 log "weston_stopped"
 snapshot stopped
 
