@@ -670,7 +670,11 @@ still returned `-ENXIO`, and no `vtp` regulator was logged. Linux v6.18.59's
 MT6360 regulator driver looks up the singular child name `regulator`, matching
 the real MT8195/MT8395 board DTS files; V84 used `regulators`. V85 corrects
 that node name and adds explicit MT6360 binding/regulator enumeration to the
-diagnostic.
+diagnostic. DT Check run `46217761456` and Build Mainline run `46217761381`
+both succeeded, including strict warning/error gates, and produced the same
+DTB hash. The V85 recovery image passed 79 structural checks and was written
+only to `recovery`; both candidate-prefix and full partition readback matched
+the expected values. V85 hardware behavior remains unverified until boot.
 
 ## Pending
 
