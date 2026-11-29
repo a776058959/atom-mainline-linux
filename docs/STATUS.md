@@ -5,6 +5,11 @@ Baseline: Linux stable `v6.18.59`.
 The default branch is a safe, all-disabled display topology. Hardware that was
 validated during staged development is not automatically enabled here.
 
+Device identity currently distinguishes the MT6873-family platform strings
+from the MT6875 hardware variant. Android reports `ro.soc.model=MT6875`, and
+the vendor GPU selector observed `segment_id=3`, which maps to its MT6875T
+five-shader-group path.
+
 ## Completed with hardware evidence
 
 ### Boot and recovery flow
@@ -48,6 +53,24 @@ role switching or suspend/resume.
 
 Not verified: USB3 gadget, other gadget functions, hotplug, role switching or
 suspend/resume.
+
+### GPU prerequisites
+
+Prepared but not yet built or hardware-tested:
+
+- MT6873-family SPMI master clock and MT6315 VGPU regulator provider;
+- MFGPLL/MFG mux and `mediatek,mt6873-mfgcfg` BG3D gate;
+- default-off MFG0 through MFG6 power domains with VGPU and VSRAM supplies.
+- `mediatek,mt6875-mali` binding and Panfrost data for one regulator and five
+  GPU power domains;
+- clock-provider root matching for either `mediatek,mt6875` or
+  `mediatek,mt6873`;
+- a complete MT6875T GPU DT node that remains `disabled` and drops the invalid
+  inherited MT8192 OPP table.
+
+The GPU/panfrost consumer is intentionally still disabled. The device reports
+an MT6875T five-shader-group GPU segment, and all MFG power domains were off
+before the test image.
 
 ### PMIC, I2C5 and MT6360
 
@@ -697,20 +720,25 @@ IO-rail state logging. DT Check run `46232105871` and Build Mainline run
 flashed. Touch is now a deferred item while the next core subsystems are
 brought up.
 
-V88 pivots to the persistent-userland milestone. The `cust` Arch rootfs is
-mounted read-only as the lower layer of a tmpfs overlay, then systemd is run as
-PID 1 inside a new PID namespace. Rootfs persistent-log, display, network,
-sshd and getty services are masked so the probe cannot write storage or take
-over the host initramfs. Build Mainline run `46234673880` succeeded with the
-new overlay/cgroup/namespace configuration. The V88 image passed 79 checks and
-was written only to `recovery`; candidate-prefix and full-partition readback
-matched. The image has not yet been booted.
+V88 verified that the `cust` Arch rootfs mounts read-only on hardware. The
+tmpfs mount hid its pre-created overlay directories, so V88 did not launch
+systemd. V89 fixes the mount order and tightens the PID namespace and
+multi-user checks. It reuses the kernel and DTB from Build Mainline run
+`46234673880`; the repacked recovery image passed 79 structural checks and
+was written only to `recovery` with matching prefix readback. A manual V89
+boot verified the read-only root and volatile overlay; systemd reached
+`basic.target` in the child PID namespace. A read-only audit confirmed the
+rootfs lacks `/bin/sh`, `systemctl` and other utilities. Testing a complete
+distribution is deferred; `multi-user.target` remains unverified.
 
 ## Pending
 
+- build and hardware-validate the prepared MT6315/SPMI and MFG clock/power
+  prerequisite patches; the GPU node itself remains disabled;
+
 - standalone panel/backlight power-up without relying on LK pre-initialization;
-- persistent Arch Linux userspace and display-manager/session startup (V88
-  read-only/tmpfs-overlay systemd probe flashed, pending hardware validation);
+- full distribution and display-manager/session startup, deferred until
+  kernel hardware support progresses and a complete rootfs is available;
 - display input devices, seat assignment and interactive clients (touch is
   deferred until core rootfs, GPU/IOMMU, panel power and suspend/resume work);
 - Weston GL/GPU rendering and Panfrost;

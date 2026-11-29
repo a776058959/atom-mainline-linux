@@ -53,6 +53,10 @@ EXPECTED_CLOCK_MACROS = {
         "CLK_INFRA_AO_AP_DMA_CG",
         129,
     ),
+    "ATOM_MT6873_CLK_TOP_CLK26M": (
+        "CLK_TOP_CLK26M",
+        138,
+    ),
     "ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO": (
         "CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO",
         1,
@@ -64,6 +68,18 @@ EXPECTED_CLOCK_MACROS = {
     "ATOM_MT6873_CLK_TOP_MUX_DISP": (
         "CLK_TOP_MUX_DISP",
         5,
+    ),
+    "ATOM_MT6873_CLK_TOP_MUX_MFG_PLL": (
+        "CLK_TOP_MUX_MFG_PLL",
+        21,
+    ),
+    "ATOM_MT6873_CLK_APMIXED_MFGPLL": (
+        "CLK_APMIXED_MFGPLL",
+        6,
+    ),
+    "ATOM_MT6873_CLK_MFG_BG3D": (
+        "CLK_MFG_BG3D",
+        1,
     ),
     "ATOM_MT6873_CLK_MM_DISP_MUTEX0": (
         "CLK_MM_DISP_MUTEX0",
@@ -118,6 +134,8 @@ EXPECTED_PIN_MACROS = {
 }
 
 EXPECTED_POWER_DOMAIN_CONN = 2
+EXPECTED_POWER_DOMAIN_MFG0 = 3
+EXPECTED_POWER_DOMAIN_MFG6 = 9
 EXPECTED_POWER_DOMAIN_DIS = 17
 INHERITED_MT8192_POWER_DOMAINS = {
     0: "AUDIO",
@@ -135,7 +153,6 @@ VENDOR_ENABLED_ISOLATED_LABELS = {
 UNSUPPORTED_INHERITED_CONSUMERS = (
     "audsys",
     "afe",
-    "mfgcfg",
     "color0",
     "ccorr0",
     "aal0",
@@ -348,7 +365,12 @@ def check_power_domains(dts, patch_root):
             'compatible = "mediatek,mt6873-power-controller"',
             "access-controllers = <&infracfg>",
             "reg = <ATOM_MT6873_POWER_DOMAIN_CONN>",
+            "reg = <ATOM_MT6873_POWER_DOMAIN_MFG0>",
+            "reg = <ATOM_MT6873_POWER_DOMAIN_MFG6>",
             "reg = <ATOM_MT6873_POWER_DOMAIN_DIS>",
+            "clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_PLL>",
+            "domain-supply = <&mt6315_7_vbuck1>",
+            "domain-supply = <&mt6359_vsram_others_ldo_reg>",
             "clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_DISP>",
             "<&mmsys ATOM_MT6873_CLK_MM_SMI_INFRA>",
             'clock-names = "disp", "disp-0", "disp-1", "disp-2", "disp-3"',
@@ -374,6 +396,13 @@ def check_power_domains(dts, patch_root):
     )
     expected_domains = [
         str(EXPECTED_POWER_DOMAIN_CONN),
+        str(EXPECTED_POWER_DOMAIN_MFG0),
+        str(EXPECTED_POWER_DOMAIN_MFG0 + 1),
+        str(EXPECTED_POWER_DOMAIN_MFG0 + 2),
+        str(EXPECTED_POWER_DOMAIN_MFG0 + 3),
+        str(EXPECTED_POWER_DOMAIN_MFG0 + 4),
+        str(EXPECTED_POWER_DOMAIN_MFG0 + 5),
+        str(EXPECTED_POWER_DOMAIN_MFG6),
         str(EXPECTED_POWER_DOMAIN_DIS),
     ]
     if domains != expected_domains:
@@ -432,6 +461,24 @@ def check_power_domains(dts, patch_root):
                 "[FATAL] 0019 缺少 MT6873 CONN 源码依据标记: " + marker
             )
 
+    mfg_patch = (
+        Path(patch_root) / "0058-pmdomain-mediatek-add-mt6873-mfg-domains-v6.18.patch"
+    ).read_text(encoding="utf-8")
+    for marker in (
+        "[MT6873_POWER_DOMAIN_MFG0] = {",
+        "[MT6873_POWER_DOMAIN_MFG6] = {",
+        ".sta_mask = BIT(2)",
+        ".sta_mask = BIT(8)",
+        ".ctl_offs = 0x0308",
+        ".ctl_offs = 0x0320",
+        ".sram_pdn_bits = GENMASK(8, 8)",
+        ".sram_pdn_ack_bits = GENMASK(12, 12)",
+        "MTK_SCPD_DOMAIN_SUPPLY | MTK_SCPD_KEEP_DEFAULT_OFF",
+    ):
+        if marker not in mfg_patch:
+            raise SystemExit(
+                "[FATAL] 0058 缺少 MT6873 MFG 源码依据标记: " + marker
+            )
 
     local_macro = re.search(
         r"^#define\s+ATOM_MT6873_POWER_DOMAIN_DIS\s+([0-9]+)\s*$",
@@ -494,6 +541,20 @@ def check_display_clock_provider(dts, patch_root):
         mmsys,
         (
             'compatible = "mediatek,mt6873-mmsys", "syscon"',
+            'status = "okay"',
+        ),
+    )
+
+    mfgcfg = extract_braced_body(
+        clean,
+        r"^\s*&mfgcfg\s*\{",
+        "MT6873 MFG clock provider 覆盖节点",
+    )
+    require_tokens(
+        "MFG clock provider",
+        mfgcfg,
+        (
+            'compatible = "mediatek,mt6873-mfgcfg"',
             'status = "okay"',
         ),
     )
@@ -1658,6 +1719,88 @@ def check_mt6873_rdma_schema(patch_root):
     )
 
 
+def check_spmi_mt6315(dts):
+    spmi = extract_braced_body(dts, r"^\s*&spmi\s*\{", "MT6873 SPMI 覆盖节点")
+    require_tokens(
+        "SPMI/MT6315",
+        spmi,
+        (
+            "ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_AP",
+            "ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_TMR",
+            "ATOM_MT6873_CLK_TOP_MUX_SPMI_MST",
+            "assigned-clock-parents = <&topckgen ATOM_MT6873_CLK_TOP_CLK26M>",
+            "#address-cells = <2>",
+            "#size-cells = <0>",
+            'compatible = "mediatek,mt6315-regulator"',
+            "reg = <0x7 SPMI_USID>",
+            'regulator-compatible = "vbuck1"',
+            'regulator-name = "Vgpu"',
+            "regulator-min-microvolt = <300000>",
+            "regulator-max-microvolt = <1193750>",
+            "regulator-enable-ramp-delay = <256>",
+        ),
+    )
+    require_tokens(
+        "MT6359 VSRAM GPU",
+        dts,
+        (
+            "mt6359_vsram_others_ldo_reg: ldo_vsram_others",
+            'regulator-name = "vsram_others"',
+            "regulator-min-microvolt = <500000>",
+            "regulator-max-microvolt = <1293750>",
+        ),
+    )
+    if "regulator-boot-on" in spmi or "regulator-always-on" in spmi:
+        raise SystemExit("[FATAL] VGPU regulator 在 probe 阶段不应自动使能")
+
+
+def check_gpu_consumer(dts, patch_root):
+    gpu = extract_braced_body(dts, r"^\s*&gpu\s*\{", "MT6875 GPU 覆盖节点")
+    require_tokens(
+        "MT6875 GPU disabled topology",
+        gpu,
+        (
+            'compatible = "mediatek,mt6875-mali", "arm,mali-valhall-jm"',
+            "clocks = <&apmixedsys ATOM_MT6873_CLK_APMIXED_MFGPLL>",
+            "power-domains = <&spm ATOM_MT6873_POWER_DOMAIN_MFG2>",
+            "<&spm ATOM_MT6873_POWER_DOMAIN_MFG3>",
+            "<&spm ATOM_MT6873_POWER_DOMAIN_MFG4>",
+            "<&spm ATOM_MT6873_POWER_DOMAIN_MFG5>",
+            "<&spm ATOM_MT6873_POWER_DOMAIN_MFG6>",
+            'power-domain-names = "core0", "core1", "core2", "core3", "core4"',
+            "mali-supply = <&mt6315_7_vbuck1>",
+            "/delete-property/ operating-points-v2",
+            'status = "disabled"',
+        ),
+    )
+
+    binding = read_text(
+        Path(patch_root) / "0059-dt-bindings-gpu-add-mt6875-mali-v6.18.patch"
+    )
+    require_tokens(
+        "MT6875 Mali binding",
+        binding,
+        (
+            "+              - mediatek,mt6875-mali",
+            "const: arm,mali-valhall-jm",
+        ),
+    )
+
+    panfrost = read_text(
+        Path(patch_root) / "0060-drm-panfrost-add-mt6875-data-v6.18.patch"
+    )
+    require_tokens(
+        "MT6875 Panfrost data",
+        panfrost,
+        (
+            "+static const struct panfrost_compatible mediatek_mt6875_data",
+            "+	.num_pm_domains = 5",
+            "+	.pm_features = BIT(GPU_PM_CLK_DIS) | BIT(GPU_PM_VREG_OFF)",
+            '+	{ .compatible = "mediatek,mt6875-mali"',
+        ),
+    )
+
+
 def check_topology(dts):
     clean = strip_comments(dts)
     if "earlycon" in clean:
@@ -1920,6 +2063,8 @@ def main():
     check_i2c5_mt6360(dts, args.patch_root)
     check_i2c0_bus(dts, args.patch_root)
     check_mt6873_rdma_schema(args.patch_root)
+    check_spmi_mt6315(dts)
+    check_gpu_consumer(dts, args.patch_root)
     check_topology(dts)
     print(
         "[ok] MT6873 formal DTS USB/UFS/I2C0/I2C5/SMI/IOMMU/OVL/RDMA/DRM/backlight "

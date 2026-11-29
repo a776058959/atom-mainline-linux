@@ -17,7 +17,7 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-SYSTEMD-V88: $*" > "$KMSG"
+	echo "ATOM-SYSTEMD-V89: $*" > "$KMSG"
 }
 
 value()
@@ -62,7 +62,7 @@ cleanup_mounts()
 	umount /arch 2>/dev/null
 }
 
-log "marker=ATOM-SYSTEMD-V88"
+log "marker=ATOM-SYSTEMD-V89"
 log "purpose=read-only Arch lowerdir with volatile systemd overlay"
 log "kernel=$(value /proc/version)"
 log "cmdline=$(value /proc/cmdline)"
@@ -88,7 +88,7 @@ if [ ! -b /dev/sdc58 ]; then
 	while :; do sleep 60; done
 fi
 
-mkdir -p /arch /overlay/upper /overlay/work /newroot
+mkdir -p /arch /overlay /newroot
 mount -t ext4 -o ro,noload /dev/sdc58 /arch
 mount_rc=$?
 log "cust_mount_rc=$mount_rc"
@@ -102,7 +102,16 @@ fi
 log "cust_os=$(tr '\n' ',' < /arch/etc/os-release 2>/dev/null)"
 
 mount -t tmpfs -o mode=0755 tmpfs /overlay
-overlay_rc=1
+tmpfs_rc=$?
+log "overlay_tmpfs_rc=$tmpfs_rc"
+# The tmpfs mount covers any directories created at these paths earlier.
+if [ "$tmpfs_rc" -ne 0 ] || ! mkdir -p /overlay/upper /overlay/work; then
+	log "overlay_setup=failed"
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
 mount -t overlay overlay \
 	-o lowerdir=/arch,upperdir=/overlay/upper,workdir=/overlay/work \
 	/newroot
@@ -118,10 +127,33 @@ fi
 log "systemd_version=$(chroot /newroot /usr/lib/systemd/systemd --version 2>/dev/null | head -n 1)"
 
 mkdir -p /newroot/proc /newroot/sys /newroot/dev
-mkdir -p /newroot/run /newroot/tmp /newroot/dev/pts /newroot/dev/shm
-mount -t proc proc /newroot/proc
+mkdir -p /newroot/run /newroot/tmp
 mount -t sysfs sysfs /newroot/sys
-mount --bind /dev /newroot/dev
+if ! mount -t tmpfs -o mode=0755,nosuid,noexec tmpfs /newroot/dev ||
+	! mkdir -p /newroot/dev/pts /newroot/dev/shm ||
+	! mknod -m 666 /newroot/dev/null c 1 3 ||
+	! mknod -m 666 /newroot/dev/zero c 1 5 ||
+	! mknod -m 666 /newroot/dev/full c 1 7 ||
+	! mknod -m 666 /newroot/dev/random c 1 8 ||
+	! mknod -m 666 /newroot/dev/urandom c 1 9 ||
+	! mknod -m 666 /newroot/dev/tty c 5 0 ||
+	! mknod -m 600 /newroot/dev/console c 5 1 ||
+	! mknod -m 600 /newroot/dev/kmsg c 1 11; then
+	log "private_dev_setup=failed"
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
+log "private_dev_setup=ok"
+# BusyBox unshare marks this mount point private before mounting PID-local proc.
+if ! mount --bind /newroot/proc /newroot/proc; then
+	log "proc_mountpoint_setup=failed"
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
 mkdir -p /newroot/sys/fs/cgroup
 mount -t cgroup2 cgroup2 /newroot/sys/fs/cgroup
 mount -t tmpfs -o mode=0755 tmpfs /newroot/run
@@ -130,6 +162,13 @@ mkdir -p /newroot/run/systemd
 echo atom-systemd-test > /newroot/run/systemd/container
 
 mkdir -p /newroot/etc/systemd/system
+if ! ln -sfn /dev/null /newroot/etc/fstab; then
+	log "fstab_mask=failed"
+	cleanup_mounts
+	kill "$watchdog_pid" 2>/dev/null
+	echo c > /proc/sysrq-trigger 2>/dev/null
+	while :; do sleep 60; done
+fi
 for unit in \
 	p2-log-early.service \
 	p2-log-multi.service \
@@ -144,7 +183,13 @@ for unit in \
 	serial-getty@ttyGS0.service \
 	serial-getty@ttyS0.service \
 	getty@ttyGS0.service; do
-	ln -sf /dev/null "/newroot/etc/systemd/system/$unit"
+	if ! ln -sfn /dev/null "/newroot/etc/systemd/system/$unit"; then
+		log "unit_mask_failed=$unit"
+		cleanup_mounts
+		kill "$watchdog_pid" 2>/dev/null
+		echo c > /proc/sysrq-trigger 2>/dev/null
+		while :; do sleep 60; done
+	fi
 done
 
 cat > /newroot/etc/systemd/system/atom-systemd-ready.service <<'EOF'
@@ -155,7 +200,7 @@ Before=multi-user.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'echo "ATOM-SYSTEMD-V88: multi_user_reached=yes" >/dev/kmsg; touch /run/atom-systemd-ready'
+ExecStart=/bin/sh -c 'echo "ATOM-SYSTEMD-V89: multi_user_marker_ran=yes" >/dev/kmsg; touch /run/atom-systemd-ready'
 RemainAfterExit=yes
 
 [Install]
@@ -172,7 +217,7 @@ export TERM=vt100
 
 log "systemd_launch=begin"
 container=atom-systemd-test \
-	timeout 90 unshare --pid --fork --mount-proc \
+	timeout 90 unshare --pid --fork --mount-proc=/newroot/proc \
 	chroot /newroot /usr/lib/systemd/systemd \
 		--system --unit=multi-user.target \
 		> /tmp/systemd-console.log 2>&1 &
@@ -182,7 +227,9 @@ log "systemd_launch_pid=$systemd_pid"
 ready=no
 count=0
 while [ "$count" -lt 75 ]; do
-	if [ -e /newroot/run/atom-systemd-ready ]; then
+	if [ -e /newroot/run/atom-systemd-ready ] &&
+		SYSTEMD_IN_CHROOT=0 chroot /newroot /usr/bin/systemctl \
+			--system --quiet is-active multi-user.target; then
 		ready=yes
 		break
 	fi

@@ -61,9 +61,12 @@ jobs:
           grep -q '^CONFIG_DRM_PANEL_SAMSUNG_S6E8FC01=y$' .config
           grep -q '^CONFIG_I2C_CHARDEV=y$' .config
           grep -q '^CONFIG_REGULATOR_MT6360=y$' .config
+          grep -q '^CONFIG_SPMI_MTK_PMIF=y$' .config
+          grep -q '^CONFIG_REGULATOR_MT6315=y$' .config
           grep -q '^CONFIG_SCSI_UFS_MEDIATEK=y$' .config
           grep -q '^CONFIG_MTK_SMI=y$' .config
           grep -q '^CONFIG_MTK_IOMMU=y$' .config
+          grep -q '^CONFIG_DRM_PANFROST=y$' .config
           grep -q '^CONFIG_OVERLAY_FS=y$' .config
           grep -q '^CONFIG_CGROUPS=y$' .config
           grep -q '^CONFIG_PID_NS=y$' .config

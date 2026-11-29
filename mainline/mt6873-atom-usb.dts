@@ -18,6 +18,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/phy/phy.h>
+#include <dt-bindings/spmi/spmi.h>
 
 /*
  * LK applies the stock atom dtbo after loading this DTB. The vendor
@@ -55,7 +56,11 @@
 #define ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG	129
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
+#define ATOM_MT6873_CLK_TOP_CLK26M		138
 #define ATOM_MT6873_CLK_TOP_MUX_DISP		5
+#define ATOM_MT6873_CLK_TOP_MUX_MFG_PLL		21
+#define ATOM_MT6873_CLK_TOP_MUX_SPMI_MST	66
+#define ATOM_MT6873_CLK_APMIXED_MFGPLL		6
 #define ATOM_MT6873_CLK_MM_DISP_MUTEX0		1
 #define ATOM_MT6873_CLK_MM_DISP_OVL0		3
 #define ATOM_MT6873_CLK_MM_DISP_RDMA0		4
@@ -66,6 +71,7 @@
 #define ATOM_MT6873_CLK_MM_SMI_GALS		28
 #define ATOM_MT6873_CLK_MM_SMI_IOMMU		32
 #define ATOM_MT6873_CLK_MM_DSI_DSI0		33
+#define ATOM_MT6873_CLK_MFG_BG3D		1
 
 #define ATOM_MT6873_PINMUX_GPIO111_GPIO	(111 << 8)
 #define ATOM_MT6873_PINMUX_GPIO112_GPIO	(112 << 8)
@@ -76,6 +82,13 @@
 #define ATOM_MT6873_PINMUX_GPIO205_SDA0	((205 << 8) | 1)
 
 #define ATOM_MT6873_POWER_DOMAIN_CONN	2
+#define ATOM_MT6873_POWER_DOMAIN_MFG0	3
+#define ATOM_MT6873_POWER_DOMAIN_MFG1	4
+#define ATOM_MT6873_POWER_DOMAIN_MFG2	5
+#define ATOM_MT6873_POWER_DOMAIN_MFG3	6
+#define ATOM_MT6873_POWER_DOMAIN_MFG4	7
+#define ATOM_MT6873_POWER_DOMAIN_MFG5	8
+#define ATOM_MT6873_POWER_DOMAIN_MFG6	9
 #define ATOM_MT6873_POWER_DOMAIN_DIS	17
 
 / {
@@ -525,7 +538,30 @@
  */
 &audsys { status = "disabled"; };
 &afe { status = "disabled"; };
-&mfgcfg { status = "disabled"; };
+&mfgcfg {
+	compatible = "mediatek,mt6873-mfgcfg";
+	status = "okay";
+};
+
+/*
+ * Keep the MT6875T GPU consumer disabled until the provider-only stage has
+ * been built and checked on hardware. The inherited MT8192 OPP table is not
+ * valid for this device and is therefore removed now.
+ */
+&gpu {
+	compatible = "mediatek,mt6875-mali", "arm,mali-valhall-jm";
+	clocks = <&apmixedsys ATOM_MT6873_CLK_APMIXED_MFGPLL>;
+	power-domains = <&spm ATOM_MT6873_POWER_DOMAIN_MFG2>,
+			<&spm ATOM_MT6873_POWER_DOMAIN_MFG3>,
+			<&spm ATOM_MT6873_POWER_DOMAIN_MFG4>,
+			<&spm ATOM_MT6873_POWER_DOMAIN_MFG5>,
+			<&spm ATOM_MT6873_POWER_DOMAIN_MFG6>;
+	power-domain-names = "core0", "core1", "core2", "core3", "core4";
+	mali-supply = <&mt6315_7_vbuck1>;
+	/delete-property/ operating-points-v2;
+	status = "disabled";
+};
+
 /*
  * Probe only the reviewed MT6873 mutex consumer. This pulls the default-off
  * DIS power domain on through generic PM-domain attachment, but enables no
@@ -691,8 +727,8 @@
 /*
  * The inherited MT8192 SPM children use different DT indices and reference
  * MT8192-only clock providers. Remove every inherited top-level domain and
- * expose only the vendor-confirmed MT6873 CONN and DIS domains. Both remain
- * default-off; no display consumer is enabled in this stage.
+ * expose the vendor-confirmed MT6873-family CONN, MFG and DIS topology.
+ * All domains remain default-off until a consumer powers them.
  */
 &spm {
 	compatible = "mediatek,mt6873-power-controller";
@@ -706,6 +742,54 @@
 	atom_conn_power: power-domain@2 {
 		reg = <ATOM_MT6873_POWER_DOMAIN_CONN>;
 		#power-domain-cells = <0>;
+	};
+
+	/*
+	 * Vendor MT6873-family PG data makes MFG1 a child of MFG0 and
+	 * MFG2..MFG6 children of MFG1. They stay default-off: exposing the
+	 * topology does not power the GPU or enable its regulator.
+	 */
+	atom_mfg0_power: power-domain@3 {
+		reg = <ATOM_MT6873_POWER_DOMAIN_MFG0>;
+		clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_PLL>;
+		clock-names = "mfg";
+		domain-supply = <&mt6315_7_vbuck1>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		#power-domain-cells = <1>;
+
+		atom_mfg1_power: power-domain@4 {
+			reg = <ATOM_MT6873_POWER_DOMAIN_MFG1>;
+			domain-supply = <&mt6359_vsram_others_ldo_reg>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			#power-domain-cells = <1>;
+
+			atom_mfg2_power: power-domain@5 {
+				reg = <ATOM_MT6873_POWER_DOMAIN_MFG2>;
+				#power-domain-cells = <0>;
+			};
+
+			atom_mfg3_power: power-domain@6 {
+				reg = <ATOM_MT6873_POWER_DOMAIN_MFG3>;
+				#power-domain-cells = <0>;
+			};
+
+			atom_mfg4_power: power-domain@7 {
+				reg = <ATOM_MT6873_POWER_DOMAIN_MFG4>;
+				#power-domain-cells = <0>;
+			};
+
+			atom_mfg5_power: power-domain@8 {
+				reg = <ATOM_MT6873_POWER_DOMAIN_MFG5>;
+				#power-domain-cells = <0>;
+			};
+
+			atom_mfg6_power: power-domain@9 {
+				reg = <ATOM_MT6873_POWER_DOMAIN_MFG6>;
+				#power-domain-cells = <0>;
+			};
+		};
 	};
 
 	atom_disp_power: power-domain@17 {
@@ -788,6 +872,47 @@
 				regulator-min-microvolt = <1200000>;
 				regulator-max-microvolt = <3300000>;
 				regulator-enable-ramp-delay = <240>;
+			};
+
+			mt6359_vsram_others_ldo_reg: ldo_vsram_others {
+				regulator-name = "vsram_others";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-enable-ramp-delay = <240>;
+			};
+		};
+	};
+};
+
+/*
+ * The MT6873-family SPMI controller is present in the vendor atom DT.
+ * Its inherited assigned-clock properties use MT8192-only ULPOSC mux IDs.
+ * The vendor clock state selects clk26m for spmi_mst_sel, so pin that
+ * verified 26 MHz parent explicitly and describe the PMIC/SPMI inputs here.
+ */
+&spmi {
+	clocks = <&infracfg ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_AP>,
+		 <&infracfg ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_TMR>,
+		 <&topckgen ATOM_MT6873_CLK_TOP_MUX_SPMI_MST>;
+	clock-names = "pmif_sys_ck", "pmif_tmr_ck",
+		      "spmimst_clk_mux";
+	assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_SPMI_MST>;
+	assigned-clock-parents = <&topckgen ATOM_MT6873_CLK_TOP_CLK26M>;
+
+	#address-cells = <2>;
+	#size-cells = <0>;
+
+	mt6315_7: pmic@7 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x7 SPMI_USID>;
+
+		regulators {
+			mt6315_7_vbuck1: vbuck1 {
+				regulator-compatible = "vbuck1";
+				regulator-name = "Vgpu";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
 			};
 		};
 	};

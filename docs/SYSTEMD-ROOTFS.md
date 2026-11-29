@@ -74,12 +74,46 @@ recovery after   620acc8317a37a5b869f236f1293f38f4d6a757ba04f9a8da32b7f1f5209f3c
 ```
 
 The after hash equals the locally calculated backup-plus-V88-prefix
-expectation. The device remained in Android and was not rebooted.
+expectation. A later manual recovery boot confirmed `cust_mount_rc=0`, then
+failed with `overlayfs: failed to resolve '/overlay/upper': -2` and
+`overlay_mount_rc=255`. The controlled panic ran and the device returned to
+Android. Systemd was not started. The tmpfs mounted over the directory where
+V88 had already created `upper` and `work`.
+
+## V89 follow-up
+
+V89 creates `upper` and `work` after mounting the tmpfs. It mounts proc for
+the child PID namespace, provides a tmpfs `/dev` without the host block
+nodes, and masks the Arch fstab in the overlay. The marker service alone
+does not prove readiness: the probe also checks that systemd reports
+`multi-user.target` active.
+
+Only `/init` changed in the initramfs. The kernel and DTB from run
+`46234673880` were reused; shell syntax, archive integrity and all 79 image
+checks passed. V89 was written only to `recovery`, and the candidate-prefix
+readback matched the image SHA-256. Flashing did not reboot the phone.
+
+A later manual recovery boot confirmed `cust_mount_rc=0` and
+`overlay_mount_rc=0`. Systemd 257 ran as PID 1 in the child namespace and
+reached `basic.target`. The diagnostic marker service failed at
+`EXEC` with `/bin/sh: No such file or directory` (`203/EXEC`); the
+underlying path, symlink, or interpreter failure was not isolated.
+The 75-second readiness wait expired without a marker or a logged
+`multi-user.target` transition. The probe gated its target query on the
+marker file, so this is not an independent check of the target state.
+`console-getty.service` also hit its restart limit. The probe then forced
+its expected panic, and the device returned to Android.
+
+A subsequent read-only rootfs audit confirmed that `/bin/sh`, `systemctl`,
+`mount` and several systemd helpers are missing. The observed `EXEC` failures
+are therefore not evidence of a kernel defect. Distribution bring-up is
+deferred until a complete rootfs is available; the current rootfs was not
+modified. Kernel hardware support remains the priority.
 
 ## Not yet verified
 
-- whether the kernel exposes overlayfs and all required systemd controllers;
-- whether systemd reaches `multi-user.target` in the PID namespace;
+- whether all systemd controllers required beyond `basic.target` work;
+- whether systemd reaches `multi-user.target` independently of the marker;
 - writes surviving a reboot;
 - a real root switch with systemd as host PID 1;
 - display-manager/Weston startup from the persistent rootfs;
