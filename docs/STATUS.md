@@ -655,6 +655,12 @@ Mainline run `46210768565` passed. V83 was assembled but has not yet been
 booted. The image was then written only to `recovery`, with matching candidate
 prefix readback; the phone remained in Android.
 
+V83 later booted and proved the I2C controller path: `/dev/i2c-0` registered
+as `i2c-mt65xx`, GPIO204/205 were owned by the controller, and the FT3518
+register transactions completed with `-ENXIO`, meaning an address NACK rather
+than a timeout. V84 adds the MT6360 LDO2 VTP regulator and a userspace GPIO20
+reset pulse before probing the controller again.
+
 ## Pending
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
