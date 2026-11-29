@@ -22,14 +22,15 @@
 /*
  * LK applies the stock atom dtbo after loading this DTB. The vendor
  * fragments explicitly enable I2C6, SPI7 and DSI, and attach complex vendor
- * children to I2C5. Merely leaving the inherited MT8192 nodes disabled is
+ * children to I2C0/I2C5. Merely leaving the inherited MT8192 nodes disabled is
  * insufficient. Remove those nodes and move their fixup labels to disabled
- * placeholders below. I2C5 is recreated as an unlabeled node with verified
- * MT6873 resources so the vendor fragment cannot attach Android-only clients
- * to the real bus.
+ * placeholders below. I2C0/I2C5 are recreated as unlabeled nodes with verified
+ * MT6873 resources so vendor fragments cannot attach Android-only clients to
+ * the real buses.
  */
 &{/soc} {
 	/delete-node/ dsi@14010000;
+	/delete-node/ i2c@11f00000;
 	/delete-node/ i2c@11e00000;
 	/delete-node/ i2c@11f01000;
 	/delete-node/ spi@1101e000;
@@ -197,6 +198,7 @@
 		mt6360_typec: mt6360-typec-placeholder {
 			status = "disabled";
 		};
+		i2c0: i2c0-placeholder { status = "disabled"; };
 		i2c5: i2c5-placeholder { status = "disabled"; };
 		i2c6: i2c6-placeholder { status = "disabled"; };
 		mt_pmic_vcamio_ldo_reg: mt-pmic-vcamio-ldo-reg-placeholder {
@@ -423,7 +425,7 @@
 		 * touch child out of this stage; first prove the MT6873
 		 * controller, clocks and pins with a read-only bus probe.
 		 */
-		i2c0: i2c@11f00000 {
+		i2c@11f00000 {
 			compatible = "mediatek,mt6873-i2c",
 				     "mediatek,mt8192-i2c";
 			clocks = <&imp_iic_wrap_n

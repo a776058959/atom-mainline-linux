@@ -127,6 +127,7 @@ INHERITED_MT8192_POWER_DOMAINS = {
 }
 VENDOR_ENABLED_ISOLATED_LABELS = {
     "dsi0": ("dsi0-placeholder", "dsi@14010000"),
+    "i2c0": ("i2c0-placeholder", "i2c@11f00000"),
     "i2c5": ("i2c5-placeholder", "i2c@11e00000"),
     "i2c6": ("i2c6-placeholder", "i2c@11f01000"),
     "spi7": ("spi7-placeholder", "spi@1101e000"),
@@ -1522,6 +1523,15 @@ def check_i2c5_mt6360(dts, patch_root):
 
 def check_i2c0_bus(dts, patch_root):
     clean = strip_comments(dts)
+
+    if re.search(
+        r"\bi2c0\s*:\s*i2c@11f00000\s*\{",
+        clean,
+    ):
+        raise SystemExit(
+            "[FATAL] 正式 I2C0 不得保留 i2c0 fixup 标签；"
+            "该标签必须指向 disabled 隔离占位节点"
+        )
 
     imp = extract_braced_body(
         clean,
