@@ -53,10 +53,6 @@ EXPECTED_CLOCK_MACROS = {
         "CLK_INFRA_AO_AP_DMA_CG",
         129,
     ),
-    "ATOM_MT6873_CLK_TOP_CLK26M": (
-        "CLK_TOP_CLK26M",
-        138,
-    ),
     "ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO": (
         "CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO",
         1,
@@ -79,7 +75,7 @@ EXPECTED_CLOCK_MACROS = {
     ),
     "ATOM_MT6873_CLK_MFG_BG3D": (
         "CLK_MFG_BG3D",
-        1,
+        0,
     ),
     "ATOM_MT6873_CLK_MM_DISP_MUTEX0": (
         "CLK_MM_DISP_MUTEX0",
@@ -1728,7 +1724,7 @@ def check_spmi_mt6315(dts):
             "ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_AP",
             "ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_TMR",
             "ATOM_MT6873_CLK_TOP_MUX_SPMI_MST",
-            "assigned-clock-parents = <&topckgen ATOM_MT6873_CLK_TOP_CLK26M>",
+            "assigned-clock-parents = <&clk26m>",
             "#address-cells = <2>",
             "#size-cells = <0>",
             'compatible = "mediatek,mt6315-regulator"',

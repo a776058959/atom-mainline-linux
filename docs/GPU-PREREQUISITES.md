@@ -45,12 +45,33 @@ recovery before  06259ce84327d010ec418d8cbf9de6e7c1a5ec1fc6430dc630fcf2b11dad02d
 recovery after   17c32f94a2caa90064ebfa791da713dcbf1236913c37e785e7334407b3a36ac5
 ```
 
-The phone was not rebooted.
+The phone was not rebooted by the flash script.
+
+## V90 hardware result
+
+V90 booted and preserved pstore evidence:
+
+- `10027000.spmi` bound to `spmi-mtk`;
+- SPMI client `0-07` bound to `mt6315-regulator`;
+- `13fbf000.clock-controller` bound to `clk-mt6873-mfg`;
+- VGPU and VSRAM read back as 750000 uV;
+- MFG0 through MFG6 all reported `off-0`;
+- `13000000.gpu` was absent, proving the disabled GPU node did not probe.
+
+Two provider bugs were observed:
+
+- `spmi_mst_sel` could not be reparented to the TOPCKGEN `f26m_sel` wrapper
+  (`-EINVAL`); SPMI only used the bootloader-preselected `clk26m`;
+- `mfg_bg3d` was absent because the single-gate descriptor allocated one slot
+  while the binding ID was the vendor value 1.
+
+V91 changes the assigned parent to the root `clk26m` clock and uses upstream
+provider ID 0 for the BG3D gate while retaining hardware gate shift 0. It also
+records regulator `num_users` and the actual `spmi-mtk` driver name.
 
 ## Not yet verified
 
-- kernel boot with the V90 initramfs;
-- SPMI controller and MT6315 probe;
-- MFG clock registration and default-off power-domain state;
+- V91 kernel boot and corrected clock registration;
+- OPP, regulator coupling and real GPU power sequencing;
 - enabling the GPU or Panfrost;
-- OPP, regulator coupling, GPU jobs and rendering.
+- GPU jobs and rendering.

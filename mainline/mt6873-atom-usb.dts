@@ -56,7 +56,6 @@
 #define ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG	129
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
-#define ATOM_MT6873_CLK_TOP_CLK26M		138
 #define ATOM_MT6873_CLK_TOP_MUX_DISP		5
 #define ATOM_MT6873_CLK_TOP_MUX_MFG_PLL		21
 #define ATOM_MT6873_CLK_TOP_MUX_SPMI_MST	66
@@ -71,7 +70,7 @@
 #define ATOM_MT6873_CLK_MM_SMI_GALS		28
 #define ATOM_MT6873_CLK_MM_SMI_IOMMU		32
 #define ATOM_MT6873_CLK_MM_DSI_DSI0		33
-#define ATOM_MT6873_CLK_MFG_BG3D		1
+#define ATOM_MT6873_CLK_MFG_BG3D		0
 
 #define ATOM_MT6873_PINMUX_GPIO111_GPIO	(111 << 8)
 #define ATOM_MT6873_PINMUX_GPIO112_GPIO	(112 << 8)
@@ -897,7 +896,7 @@
 	clock-names = "pmif_sys_ck", "pmif_tmr_ck",
 		      "spmimst_clk_mux";
 	assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_SPMI_MST>;
-	assigned-clock-parents = <&topckgen ATOM_MT6873_CLK_TOP_CLK26M>;
+	assigned-clock-parents = <&clk26m>;
 
 	#address-cells = <2>;
 	#size-cells = <0>;

@@ -55,7 +55,7 @@ for device in \
 	fi
 done
 
-for driver in spmi-mtk-pmif clk-mt6873-mfg clk-mt6873 clk-mt6873-apmixed; do
+for driver in spmi-mtk spmi-mtk-pmif clk-mt6873-mfg clk-mt6873 clk-mt6873-apmixed; do
 	path="/sys/bus/platform/drivers/$driver"
 	if [ -d "$path" ]; then
 		log "driver=$driver bound=$(find "$path" -maxdepth 1 -type l | wc -l)"
@@ -77,14 +77,14 @@ for regulator in /sys/class/regulator/regulator.*; do
 	name=$(cat "$regulator/name")
 	case "$name" in
 		Vgpu|vsram_others|vusb|vibr)
-			log "regulator=$name state=$(cat "$regulator/state" 2>/dev/null) microvolts=$(cat "$regulator/microvolts" 2>/dev/null)"
+			log "regulator=$name state=$(cat "$regulator/state" 2>/dev/null) microvolts=$(cat "$regulator/microvolts" 2>/dev/null) num_users=$(cat "$regulator/num_users" 2>/dev/null)"
 			;;
 	esac
 done
 
 summary=/sys/kernel/debug/clk/clk_summary
 if [ -r "$summary" ]; then
-	grep -E 'mfg_pll_sel|mfgpll_ck|mfgcfg_bg3d|spmi_mst_sel' \
+	grep -E 'mfg_pll_sel|mfgpll_ck|mfg_bg3d|mfgcfg_bg3d|spmi_mst_sel' \
 		"$summary" 2>/dev/null |
 		while IFS= read -r line; do
 			log "clock=$line"

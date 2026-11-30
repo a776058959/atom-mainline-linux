@@ -43,8 +43,8 @@ index 1e4cc03..0ab5f11 100644
  #define CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
  #define CLK_IMP_IIC_WRAP_N_NR_CLK		3
  
-+/* MFGCFG clock IDs. */
-+#define CLK_MFG_BG3D			1
++/* MFGCFG clock IDs. The single upstream-visible gate uses index zero. */
++#define CLK_MFG_BG3D			0
 +
  /* MMSYS multimedia clock IDs from the vendor MT6873 DT ABI. */
  #define CLK_MM_DISP_MUTEX0		1

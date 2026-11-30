@@ -75,8 +75,10 @@ before the test image.
 
 Build Mainline run `46288340611` and DT Check run `46288285093` succeeded.
 The V90 recovery-only image passed 32 structural/topology checks and was
-written only to `recovery`; the phone was not rebooted. Hardware probe results
-remain pending.
+written only to `recovery`. V90 then booted: SPMI, MT6315, MFG clock and the
+default-off MFG domains were present, while GPU remained absent. It exposed an
+invalid SPMI assigned-parent and a missing BG3D clock caused by a zero-based
+clock allocation mismatch; V91 fixes both and awaits build/hardware validation.
 
 ### PMIC, I2C5 and MT6360
 
