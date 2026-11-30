@@ -129,6 +129,16 @@ EXPECTED_POWER_DOMAIN_CONN = 2
 EXPECTED_POWER_DOMAIN_MFG0 = 3
 EXPECTED_POWER_DOMAIN_MFG6 = 9
 EXPECTED_POWER_DOMAIN_DIS = 17
+EXPECTED_GPU_OPP = {
+    358000000: 562500,
+    440000000: 587500,
+    523000000: 600000,
+    605000000: 612500,
+    688000000: 625000,
+    772000000: 668750,
+    855000000: 700000,
+    902000000: 718750,
+}
 INHERITED_MT8192_POWER_DOMAINS = {
     0: "AUDIO",
     1: "CONN",
@@ -1765,22 +1775,47 @@ def check_gpu_consumer(dts, patch_root):
         ),
     )
     require_tokens(
-        "MT6875 GPU multi-OPP frequency bridge",
+        "MT6875 GPU multi-OPP bridge",
         dts,
         (
             "atom_gpu_opp_table: opp-table-gpu",
             'compatible = "operating-points-v2"',
-            "opp-hz = /bits/ 64 <358000000>",
-            "opp-hz = /bits/ 64 <440000000>",
-            "opp-hz = /bits/ 64 <523000000>",
-            "opp-hz = /bits/ 64 <605000000>",
-            "opp-hz = /bits/ 64 <688000000>",
-            "opp-hz = /bits/ 64 <772000000>",
-            "opp-hz = /bits/ 64 <855000000>",
-            "opp-hz = /bits/ 64 <902000000>",
-            "opp-microvolt = <750000>",
         ),
     )
+    opp_table = extract_braced_body(
+        dts,
+        r"atom_gpu_opp_table:\s*opp-table-gpu\s*\{",
+        "MT6875 GPU OPP table",
+    )
+    found_opp = {}
+    for match in re.finditer(r"opp-(\d+)\s*\{(.*?)\}", opp_table, flags=re.S):
+        node_name = int(match.group(1))
+        body = match.group(2)
+        hz_match = re.search(r"opp-hz\s*=\s*/bits/\s*64\s*<(\d+)>", body)
+        uv_match = re.search(r"opp-microvolt\s*=\s*<(\d+)>", body)
+        if not hz_match or not uv_match:
+            raise SystemExit(
+                "[FATAL] GPU OPP {} 缺少 opp-hz 或 opp-microvolt".format(
+                    node_name
+                )
+            )
+        hz = int(hz_match.group(1))
+        uv = int(uv_match.group(1))
+        if hz != node_name:
+            raise SystemExit(
+                "[FATAL] GPU OPP 节点名与 opp-hz 不一致: {} != {}".format(
+                    node_name, hz
+                )
+            )
+        if hz in found_opp:
+            raise SystemExit("[FATAL] GPU OPP 重复频率: {}".format(hz))
+        found_opp[hz] = uv
+    if found_opp != EXPECTED_GPU_OPP:
+        raise SystemExit(
+            "[FATAL] MT6875T GPU OPP 电压表不匹配: actual={} expected={}".format(
+                found_opp, EXPECTED_GPU_OPP
+            )
+        )
 
     binding = read_text(
         Path(patch_root) / "0059-dt-bindings-gpu-add-mt6875-mali-v6.18.patch"

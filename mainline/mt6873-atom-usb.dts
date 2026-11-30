@@ -113,52 +113,56 @@
 	};
 
 	/*
-	 * First multi-frequency OPP stage. Keep VGPU at the already-observed
-	 * 750000 uV state and test only the MFGPLL/post-divider frequency
-	 * propagation. The MT6875T voltage table is added only after these
-	 * transitions are validated.
+	 * MT6875T segment 3 / segment table 1 values read from the vendor
+	 * /proc/gpufreq/gpufreq_opp_dump. V100 proved that all eight rates
+	 * propagate through the mainline MFGPLL chain; this table now adds the
+	 * PTPOD-corrected VGPU voltage for each validated rate.
+	 *
+	 * VSRAM is not part of the single-supply Panfrost OPP binding. MFG1
+	 * owns the "vsram_others" domain supply, whose hardware-selected value
+	 * is 750000 uV for every MT6875T segment-1 OPP.
 	 */
 	atom_gpu_opp_table: opp-table-gpu {
 		compatible = "operating-points-v2";
 
 		opp-358000000 {
 			opp-hz = /bits/ 64 <358000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <562500>;
 		};
 
 		opp-440000000 {
 			opp-hz = /bits/ 64 <440000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <587500>;
 		};
 
 		opp-523000000 {
 			opp-hz = /bits/ 64 <523000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <600000>;
 		};
 
 		opp-605000000 {
 			opp-hz = /bits/ 64 <605000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <612500>;
 		};
 
 		opp-688000000 {
 			opp-hz = /bits/ 64 <688000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <625000>;
 		};
 
 		opp-772000000 {
 			opp-hz = /bits/ 64 <772000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <668750>;
 		};
 
 		opp-855000000 {
 			opp-hz = /bits/ 64 <855000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <700000>;
 		};
 
 		opp-902000000 {
 			opp-hz = /bits/ 64 <902000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <718750>;
 		};
 	};
 
