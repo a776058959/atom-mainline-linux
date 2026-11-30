@@ -69,10 +69,6 @@ EXPECTED_CLOCK_MACROS = {
         "CLK_TOP_MUX_MFG_PLL",
         21,
     ),
-    "ATOM_MT6873_CLK_APMIXED_MFGPLL": (
-        "CLK_APMIXED_MFGPLL",
-        6,
-    ),
     "ATOM_MT6873_CLK_MFG_BG3D": (
         "CLK_MFG_BG3D",
         0,
@@ -1752,11 +1748,11 @@ def check_spmi_mt6315(dts):
 def check_gpu_consumer(dts, patch_root):
     gpu = extract_braced_body(dts, r"^\s*&gpu\s*\{", "MT6875 GPU 覆盖节点")
     require_tokens(
-        "MT6875 GPU disabled topology",
+        "MT6875 GPU probe topology",
         gpu,
         (
             'compatible = "mediatek,mt6875-mali", "arm,mali-valhall-jm"',
-            "clocks = <&apmixedsys ATOM_MT6873_CLK_APMIXED_MFGPLL>",
+            "clocks = <&mfgcfg ATOM_MT6873_CLK_MFG_BG3D>",
             "power-domains = <&spm ATOM_MT6873_POWER_DOMAIN_MFG2>",
             "<&spm ATOM_MT6873_POWER_DOMAIN_MFG3>",
             "<&spm ATOM_MT6873_POWER_DOMAIN_MFG4>",
@@ -1764,8 +1760,18 @@ def check_gpu_consumer(dts, patch_root):
             "<&spm ATOM_MT6873_POWER_DOMAIN_MFG6>",
             'power-domain-names = "core0", "core1", "core2", "core3", "core4"',
             "mali-supply = <&mt6315_7_vbuck1>",
-            "/delete-property/ operating-points-v2",
-            'status = "disabled"',
+            "operating-points-v2 = <&atom_gpu_opp_table>",
+            'status = "okay"',
+        ),
+    )
+    require_tokens(
+        "MT6875 GPU single-OPP bridge",
+        dts,
+        (
+            "atom_gpu_opp_table: opp-table-gpu",
+            'compatible = "operating-points-v2"',
+            "opp-hz = /bits/ 64 <358000000>",
+            "opp-microvolt = <750000>",
         ),
     )
 

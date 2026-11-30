@@ -59,7 +59,6 @@
 #define ATOM_MT6873_CLK_TOP_MUX_DISP		5
 #define ATOM_MT6873_CLK_TOP_MUX_MFG_PLL		21
 #define ATOM_MT6873_CLK_TOP_MUX_SPMI_MST	66
-#define ATOM_MT6873_CLK_APMIXED_MFGPLL		6
 #define ATOM_MT6873_CLK_MM_DISP_MUTEX0		1
 #define ATOM_MT6873_CLK_MM_DISP_OVL0		3
 #define ATOM_MT6873_CLK_MM_DISP_RDMA0		4
@@ -111,6 +110,22 @@
 	memory@40000000 {
 		device_type = "memory";
 		reg = <0 0x40000000 0 0x80000000>;
+	};
+
+	/*
+	 * First OPP-stage bridge. Keep the bootloader-selected 358 MHz rate
+	 * and the already-observed 750000 uV VGPU state. This proves the
+	 * standard OPP/regulator path without changing voltage or DVFS; the
+	 * MT6875T voltage table is added only after the clock/post-divider
+	 * mapping is validated.
+	 */
+	atom_gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+
+		opp-358000000 {
+			opp-hz = /bits/ 64 <358000000>;
+			opp-microvolt = <750000>;
+		};
 	};
 
 	/*
@@ -543,13 +558,14 @@
 };
 
 /*
- * Keep the MT6875T GPU consumer disabled until the provider-only stage has
- * been built and checked on hardware. The inherited MT8192 OPP table is not
- * valid for this device and is therefore removed now.
+ * Probe the MT6875T GPU at the bootloader-selected 358 MHz MFG PLL rate.
+ * The BG3D gate is the GPU's actual clock consumer. Keep DVFS out of this
+ * stage: the upstream MFGPLL driver does not yet model the vendor post-divider
+ * or the MT6875T voltage table.
  */
 &gpu {
 	compatible = "mediatek,mt6875-mali", "arm,mali-valhall-jm";
-	clocks = <&apmixedsys ATOM_MT6873_CLK_APMIXED_MFGPLL>;
+	clocks = <&mfgcfg ATOM_MT6873_CLK_MFG_BG3D>;
 	power-domains = <&spm ATOM_MT6873_POWER_DOMAIN_MFG2>,
 			<&spm ATOM_MT6873_POWER_DOMAIN_MFG3>,
 			<&spm ATOM_MT6873_POWER_DOMAIN_MFG4>,
@@ -557,8 +573,8 @@
 			<&spm ATOM_MT6873_POWER_DOMAIN_MFG6>;
 	power-domain-names = "core0", "core1", "core2", "core3", "core4";
 	mali-supply = <&mt6315_7_vbuck1>;
-	/delete-property/ operating-points-v2;
-	status = "disabled";
+	operating-points-v2 = <&atom_gpu_opp_table>;
+	status = "okay";
 };
 
 /*
