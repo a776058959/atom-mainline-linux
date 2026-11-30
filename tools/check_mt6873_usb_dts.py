@@ -1765,12 +1765,19 @@ def check_gpu_consumer(dts, patch_root):
         ),
     )
     require_tokens(
-        "MT6875 GPU single-OPP bridge",
+        "MT6875 GPU multi-OPP frequency bridge",
         dts,
         (
             "atom_gpu_opp_table: opp-table-gpu",
             'compatible = "operating-points-v2"',
             "opp-hz = /bits/ 64 <358000000>",
+            "opp-hz = /bits/ 64 <440000000>",
+            "opp-hz = /bits/ 64 <523000000>",
+            "opp-hz = /bits/ 64 <605000000>",
+            "opp-hz = /bits/ 64 <688000000>",
+            "opp-hz = /bits/ 64 <772000000>",
+            "opp-hz = /bits/ 64 <855000000>",
+            "opp-hz = /bits/ 64 <902000000>",
             "opp-microvolt = <750000>",
         ),
     )

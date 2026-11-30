@@ -113,17 +113,51 @@
 	};
 
 	/*
-	 * First OPP-stage bridge. Keep the bootloader-selected 358 MHz rate
-	 * and the already-observed 750000 uV VGPU state. This proves the
-	 * standard OPP/regulator path without changing voltage or DVFS; the
-	 * MT6875T voltage table is added only after the clock/post-divider
-	 * mapping is validated.
+	 * First multi-frequency OPP stage. Keep VGPU at the already-observed
+	 * 750000 uV state and test only the MFGPLL/post-divider frequency
+	 * propagation. The MT6875T voltage table is added only after these
+	 * transitions are validated.
 	 */
 	atom_gpu_opp_table: opp-table-gpu {
 		compatible = "operating-points-v2";
 
 		opp-358000000 {
 			opp-hz = /bits/ 64 <358000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-440000000 {
+			opp-hz = /bits/ 64 <440000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-523000000 {
+			opp-hz = /bits/ 64 <523000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-605000000 {
+			opp-hz = /bits/ 64 <605000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-688000000 {
+			opp-hz = /bits/ 64 <688000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-772000000 {
+			opp-hz = /bits/ 64 <772000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-855000000 {
+			opp-hz = /bits/ 64 <855000000>;
+			opp-microvolt = <750000>;
+		};
+
+		opp-902000000 {
+			opp-hz = /bits/ 64 <902000000>;
 			opp-microvolt = <750000>;
 		};
 	};
