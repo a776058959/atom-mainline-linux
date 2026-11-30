@@ -78,7 +78,9 @@ The V90 recovery-only image passed 32 structural/topology checks and was
 written only to `recovery`. V90 then booted: SPMI, MT6315, MFG clock and the
 default-off MFG domains were present, while GPU remained absent. It exposed an
 invalid SPMI assigned-parent and a missing BG3D clock caused by a zero-based
-clock allocation mismatch; V91 fixes both and awaits build/hardware validation.
+clock allocation mismatch. V91 fixes both; Build Mainline run `46352999734`
+and DT Check run `46353002769` succeeded and its recovery image passed 32
+checks, but it has not been flashed.
 
 ### PMIC, I2C5 and MT6360
 

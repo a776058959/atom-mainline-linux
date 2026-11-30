@@ -68,11 +68,21 @@ Two provider bugs were observed:
 V91 changes the assigned parent to the root `clk26m` clock and uses upstream
 provider ID 0 for the BG3D gate while retaining hardware gate shift 0. It also
 records regulator `num_users` and the actual `spmi-mtk` driver name. The fix
-is committed as `9ace8f5`; full build and DT checks are in progress.
+is committed as `9ace8f5`. Build Mainline run `46352999734` and DT Check run
+`46353002769` both succeeded:
+
+```text
+Image.gz SHA-256    3f8b7150244409f83fe3402531d1c9508686611c19570e843cb46d2e5bd356fc
+DTB SHA-256         22492a61cc5227a99422dccb9e7c5ecae286ab3ef443cba24bfe8ee57f3c42da
+initramfs SHA-256   b192061c089ea479ff05755d9dfe8a5171f84896b384951cb42bcfd814d9fcca
+V91 image SHA-256   ab43a0be021d3c2554e26705acd8fb33c6ef8d1255baec79059a710a42c7919c
+```
+
+The V91 image passed 32 structural/topology checks. It has not been flashed.
 
 ## Not yet verified
 
-- V91 kernel boot and corrected clock registration;
+- V91 flash, boot and corrected clock registration;
 - OPP, regulator coupling and real GPU power sequencing;
 - enabling the GPU or Panfrost;
 - GPU jobs and rendering.
