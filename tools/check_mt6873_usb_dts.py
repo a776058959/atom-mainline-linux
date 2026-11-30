@@ -1983,6 +1983,11 @@ def check_topology(dts):
         ),
     )
     topckgen = extract_braced_body(clean, r"&topckgen\s*\{", "topckgen")
+    require_tokens(
+        "topckgen MFG reference parent",
+        topckgen,
+        ("clocks = <&clk26m>",),
+    )
     if "assigned-clocks" in topckgen:
         raise SystemExit(
             "[FATAL] topckgen 自身不能承载 assigned-clocks: "

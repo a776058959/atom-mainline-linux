@@ -533,6 +533,13 @@
 /* The tested v36 stack uses the MT6873 clock provider, not MT8192 IDs. */
 &topckgen {
 	compatible = "mediatek,mt6873-topckgen", "syscon";
+	/*
+	 * clk-mt6873.c uses this first clock entry to reparent mfg_ref_sel
+	 * to the 26 MHz crystal after registering the provider. The driver
+	 * cannot use assigned-clocks on this node itself: clk-conf.c skips
+	 * assigned clocks whose provider is the node being probed.
+	 */
+	clocks = <&clk26m>;
 };
 
 &infracfg {

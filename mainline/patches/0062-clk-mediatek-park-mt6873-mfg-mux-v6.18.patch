@@ -1,8 +1,17 @@
 diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
-index 907bf2c..0fb86f6 100644
 --- a/drivers/clk/mediatek/clk-mt6873.c
 +++ b/drivers/clk/mediatek/clk-mt6873.c
-@@ -391,6 +391,38 @@ static bool clk_mt6873_root_is_supported(void)
+@@ -29,7 +29,9 @@
+ #include <dt-bindings/clock/mt6873-clk.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
++#include <linux/clk.h>
+ #include <linux/of.h>
++#include <linux/of_clk.h>
+ #include <linux/platform_device.h>
+ 
+ #include "clk-gate.h"
+@@ -391,6 +393,38 @@
  	       of_device_is_compatible(of_root, "mediatek,mt6875");
  }
  
@@ -41,17 +50,31 @@ index 907bf2c..0fb86f6 100644
  static int clk_mt6873_probe(struct platform_device *pdev)
  {
  	const struct mt6873_clk_desc *desc;
-@@ -439,6 +471,13 @@ static int clk_mt6873_probe(struct platform_device *pdev)
+@@ -437,6 +471,27 @@
+ 					     desc->num_gate_clks, clk_data);
+ 		if (ret)
  			goto unregister_muxes;
- 	}
- 
++	}
++
 +	if (desc == &topck_desc) {
++		struct clk *mfg_ref, *mfg_ref_parent;
++
++		mfg_ref = clk_data->hws[CLK_TOP_MUX_MFG_REF]->clk;
++		mfg_ref_parent = of_clk_get(node, 0);
++		if (IS_ERR(mfg_ref_parent)) {
++			ret = PTR_ERR(mfg_ref_parent);
++			goto unregister_gates;
++		}
++
++		ret = clk_set_parent(mfg_ref, mfg_ref_parent);
++		clk_put(mfg_ref_parent);
++		if (ret)
++			goto unregister_gates;
++
 +		ret = clk_mt6873_reg_mfg_mux_notifier(
 +			&pdev->dev, clk_data->hws[CLK_TOP_MUX_MFG_PLL]);
 +		if (ret)
 +			goto unregister_gates;
-+	}
-+
+ 	}
+ 
  	ret = of_clk_add_hw_provider(node, of_clk_hw_onecell_get, clk_data);
- 	if (ret)
- 		goto unregister_gates;
