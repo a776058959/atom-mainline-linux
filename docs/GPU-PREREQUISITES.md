@@ -67,7 +67,8 @@ Two provider bugs were observed:
 
 V91 changes the assigned parent to the root `clk26m` clock and uses upstream
 provider ID 0 for the BG3D gate while retaining hardware gate shift 0. It also
-records regulator `num_users` and the actual `spmi-mtk` driver name.
+records regulator `num_users` and the actual `spmi-mtk` driver name. The fix
+is committed as `9ace8f5`; full build and DT checks are in progress.
 
 ## Not yet verified
 

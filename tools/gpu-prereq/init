@@ -19,10 +19,10 @@ KMSG=/dev/kmsg
 
 log()
 {
-	echo "ATOM-GPU-PREREQ-V90: $*" > "$KMSG"
+	echo "ATOM-GPU-PREREQ-V91: $*" > "$KMSG"
 }
 
-log "marker=ATOM-GPU-PREREQ-V90"
+log "marker=ATOM-GPU-PREREQ-V91"
 log "kernel=$(head -n 1 /proc/version)"
 
 echo 1 > /proc/sys/kernel/sysrq 2>/dev/null
