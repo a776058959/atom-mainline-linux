@@ -1972,6 +1972,22 @@ def check_topology(dts):
             'mt6359_vusb: ldo_vusb',
         ),
     )
+    mfgcfg = extract_braced_body(clean, r"&mfgcfg\s*\{", "mfgcfg")
+    require_tokens(
+        "MFG reference clock parking",
+        mfgcfg,
+        (
+            "clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_PLL>",
+            "assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_REF>",
+            "assigned-clock-parents = <&clk26m>",
+        ),
+    )
+    topckgen = extract_braced_body(clean, r"&topckgen\s*\{", "topckgen")
+    if "assigned-clocks" in topckgen:
+        raise SystemExit(
+            "[FATAL] topckgen 自身不能承载 assigned-clocks: "
+            "clk-conf.c 会跳过自引用 provider"
+        )
     require_tokens(
         "UFS",
         dts,

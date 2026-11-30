@@ -533,15 +533,6 @@
 /* The tested v36 stack uses the MT6873 clock provider, not MT8192 IDs. */
 &topckgen {
 	compatible = "mediatek,mt6873-topckgen", "syscon";
-
-	/*
-	 * mfg_pll_sel uses mfg_ref_sel as its parking parent while MFGPLL
-	 * changes rate. Keep that intermediate path on the 26 MHz crystal,
-	 * matching the vendor CLOCK_SUB switch, instead of a high-rate
-	 * main/univpll-derived parent.
-	 */
-	assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_REF>;
-	assigned-clock-parents = <&clk26m>;
 };
 
 &infracfg {
@@ -602,6 +593,19 @@
 &afe { status = "disabled"; };
 &mfgcfg {
 	compatible = "mediatek,mt6873-mfgcfg";
+	/*
+	 * mfg_pll_sel uses mfg_ref_sel as its parking parent while MFGPLL
+	 * changes rate. Keep that intermediate path on the 26 MHz crystal,
+	 * matching the vendor CLOCK_SUB switch.
+	 *
+	 * These properties cannot live on topckgen itself: clk-conf.c skips
+	 * assigned clocks whose provider is the node being probed, because
+	 * the provider is not registered yet. mfgcfg is a separate consumer
+	 * node, so its probe applies the parent after topckgen is available.
+	 */
+	clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_PLL>;
+	assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_REF>;
+	assigned-clock-parents = <&clk26m>;
 	status = "okay";
 };
 
