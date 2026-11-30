@@ -1,9 +1,9 @@
 diff --git a/drivers/clk/mediatek/clk-mt6873.c b/drivers/clk/mediatek/clk-mt6873.c
-index e4b5ccf..1245c77 100644
+index 907bf2c..0fb86f6 100644
 --- a/drivers/clk/mediatek/clk-mt6873.c
 +++ b/drivers/clk/mediatek/clk-mt6873.c
-@@ -390,6 +390,38 @@ static bool clk_mt6873_root_is_supported(void)
- 	       of_device_is_compatible(of_root, "mediatek,mt6873");
+@@ -391,6 +391,38 @@ static bool clk_mt6873_root_is_supported(void)
+ 	       of_device_is_compatible(of_root, "mediatek,mt6875");
  }
  
 +/*
@@ -41,7 +41,7 @@ index e4b5ccf..1245c77 100644
  static int clk_mt6873_probe(struct platform_device *pdev)
  {
  	const struct mt6873_clk_desc *desc;
-@@ -438,6 +470,13 @@ static int clk_mt6873_probe(struct platform_device *pdev)
+@@ -439,6 +471,13 @@ static int clk_mt6873_probe(struct platform_device *pdev)
  			goto unregister_muxes;
  	}
  
