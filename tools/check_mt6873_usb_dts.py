@@ -69,6 +69,10 @@ EXPECTED_CLOCK_MACROS = {
         "CLK_TOP_MUX_MFG_PLL",
         21,
     ),
+    "ATOM_MT6873_CLK_TOP_MUX_MFG_REF": (
+        "CLK_TOP_MUX_MFG_REF",
+        22,
+    ),
     "ATOM_MT6873_CLK_MFG_BG3D": (
         "CLK_MFG_BG3D",
         0,
@@ -1950,6 +1954,8 @@ def check_topology(dts):
         dts,
         (
             'compatible = "mediatek,mt6873-topckgen", "syscon"',
+            "assigned-clocks = <&topckgen ATOM_MT6873_CLK_TOP_MUX_MFG_REF>",
+            "assigned-clock-parents = <&clk26m>",
             'compatible = "mediatek,mt6873-infracfg_ao", "syscon"',
             '/delete-property/ #reset-cells',
             'compatible = "mediatek,mt6873-apmixedsys", "syscon"',
