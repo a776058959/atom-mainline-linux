@@ -303,6 +303,17 @@ objects/0 bytes, and no USB/GPU/IOMMU fault occurred. USB gadget DMA is
 now covered; USB Host enumeration, M4U page-table inspection and
 suspend/resume remain.
 
+V138 brings up the USB host path. The host-mode DTB removes the
+MT8192 `assigned-clocks` from the xHCI node, uses the current GIC's
+4-cell `interrupts`, and feeds `usb-otg-vbus` into xHCI `vbus-supply`.
+On hardware xHCI registered buses 1 and 2 with IRQ 313, OTG VBUS came
+up at 5.05 V with one user, and a SanDisk Extreme Pro enumerated at
+high speed as `/dev/sdd` (`removable=1`, 250085376 sectors). Reading
+the first 4 KiB succeeded with SHA-256 `8dc1b4a7...` and DMA-API
+`error_count=0`; no USB/GPU/IOMMU fault occurred. USB host enumeration
+and U-disk read DMA are now covered. USB3 devices, hotplug, writes,
+M4U page-table inspection and suspend/resume remain.
+
 ### PMIC, I2C5 and MT6360
 
 - MT6359 regulator/MFD infrastructure probes.
