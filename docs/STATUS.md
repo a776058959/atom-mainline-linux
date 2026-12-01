@@ -273,6 +273,16 @@ with moving colored blocks (two separate and two overlapping). The full
 Panfrost -> DMA-BUF -> Weston -> MediaTek KMSRO -> DSI-1 path is verified
 for this client.
 
+V130 is a diagnostic build with `CONFIG_DMA_API_DEBUG=y` and
+`CONFIG_IOMMU_DEBUGFS=y`. It completed two rounds of four
+`weston-simple-dmabuf-egl` clients (eight clients total, all alive) at
+902 MHz/718750 uV; job IRQ reached 20506. UFS performed 32 4 KiB reads
+before and after the clients with identical hashes, dma-buf returned to
+0 objects/0 bytes, and no `DMA-API:` error, GPU fault or IOMMU fault was
+reported. `/sys/kernel/debug/iommu` exists but mtk-iommu exposes no
+driver-specific entries, so V131 will read the explicit DMA-API counters
+and M4U/IOVA information separately.
+
 ### PMIC, I2C5 and MT6360
 
 - MT6359 regulator/MFD infrastructure probes.
