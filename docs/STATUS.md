@@ -294,6 +294,15 @@ performed 32 4 KiB reads with identical hashes, dma-buf returned to
 GPU/display + UFS DMA round is therefore closed; USB DMA and
 suspend/resume remain.
 
+V132 reuses the same diagnostic kernel for a minimal CDC ACM gadget
+(`1d6b:0104`). Windows enumerated it as COM10 and all three
+`ATOM-V132-PING`/`ATOM-V132-ACK` exchanges passed; the device UDC reached
+`configured / high-speed` and `cdc_ack_count=3`. DMA-API stayed at
+`error_count=0`, `all_errors=0`, `disabled=N`, dma-buf remained 0
+objects/0 bytes, and no USB/GPU/IOMMU fault occurred. USB gadget DMA is
+now covered; USB Host enumeration, M4U page-table inspection and
+suspend/resume remain.
+
 ### PMIC, I2C5 and MT6360
 
 - MT6359 regulator/MFD infrastructure probes.
