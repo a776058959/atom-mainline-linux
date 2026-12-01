@@ -111,14 +111,14 @@ index abb3d16..8dbc543 100644
  }
  
 diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c b/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
-index fe464e6..30d6402 100644
+index fe464e6..ddd6141 100644
 --- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
 +++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc01.c
 @@ -70,6 +70,7 @@ static int s6e8fc01_on(struct s6e8fc01 *ctx)
  	int ret;
  
  	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x11);
-+	dev_info(ctx->dsi->dev, "on: 0x11 err=%d\n", dsi_ctx.accum_err);
++	dev_info(&ctx->dsi->dev, "on: 0x11 err=%d\n", dsi_ctx.accum_err);
  	mipi_dsi_msleep(&dsi_ctx, 20);
  	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x35, 0x00);
  	S6E8FC01_WRITE_SEQ(dsi_ctx, 0xfc, 0x5a, 0x5a);
@@ -126,7 +126,7 @@ index fe464e6..30d6402 100644
  	mipi_dsi_msleep(&dsi_ctx, 60);
  	S6E8FC01_WRITE_SEQ(dsi_ctx, 0x29);
  
-+	dev_info(ctx->dsi->dev, "on: done err=%d\n", dsi_ctx.accum_err);
++	dev_info(&ctx->dsi->dev, "on: done err=%d\n", dsi_ctx.accum_err);
  	return dsi_ctx.accum_err;
  }
  
@@ -134,7 +134,7 @@ index fe464e6..30d6402 100644
  	struct s6e8fc01 *ctx = to_s6e8fc01(panel);
  	int ret;
  
-+	dev_info(ctx->dsi->dev, "prepare: enter prepared=%d\n", ctx->prepared);
++	dev_info(&ctx->dsi->dev, "prepare: enter prepared=%d\n", ctx->prepared);
  	if (ctx->prepared)
  		return 0;
  
@@ -142,12 +142,12 @@ index fe464e6..30d6402 100644
  	usleep_range(10000, 11000);
  
  	ret = s6e8fc01_on(ctx);
-+	dev_info(ctx->dsi->dev, "prepare: on ret=%d\n", ret);
++	dev_info(&ctx->dsi->dev, "prepare: on ret=%d\n", ret);
  	if (ret)
  		goto err_power_off;
  
  	ctx->prepared = true;
-+	dev_info(ctx->dsi->dev, "prepare: exit ret=0 prepared=%d\n", ctx->prepared);
++	dev_info(&ctx->dsi->dev, "prepare: exit ret=0 prepared=%d\n", ctx->prepared);
  	return 0;
  
  err_power_off:
@@ -155,7 +155,7 @@ index fe464e6..30d6402 100644
  	regulator_disable(ctx->supply);
  err_disable:
  	gpiod_set_value_cansleep(ctx->enable_gpio, 0);
-+	dev_info(ctx->dsi->dev, "prepare: exit ret=%d prepared=%d\n", ret, ctx->prepared);
++	dev_info(&ctx->dsi->dev, "prepare: exit ret=%d prepared=%d\n", ret, ctx->prepared);
  	return ret;
  }
  
@@ -163,7 +163,7 @@ index fe464e6..30d6402 100644
  	struct s6e8fc01 *ctx = to_s6e8fc01(panel);
  	int ret;
  
-+	dev_info(ctx->dsi->dev, "unprepare: enter prepared=%d\n", ctx->prepared);
++	dev_info(&ctx->dsi->dev, "unprepare: enter prepared=%d\n", ctx->prepared);
  	if (!ctx->prepared)
  		return 0;
  
@@ -171,7 +171,7 @@ index fe464e6..30d6402 100644
  	gpiod_set_value_cansleep(ctx->enable_gpio, 0);
  	regulator_disable(ctx->supply);
  	ctx->prepared = false;
-+	dev_info(ctx->dsi->dev, "unprepare: exit ret=%d prepared=%d\n", ret, ctx->prepared);
++	dev_info(&ctx->dsi->dev, "unprepare: exit ret=%d prepared=%d\n", ret, ctx->prepared);
  
  	return ret;
  }
@@ -183,14 +183,14 @@ index fe464e6..30d6402 100644
  
 -	if (!ctx->prepared)
 +	if (!ctx->prepared) {
-+		dev_info(ctx->dsi->dev, "bl: skipped unprepared brightness=%d\n",
++		dev_info(&ctx->dsi->dev, "bl: skipped unprepared brightness=%d\n",
 +			 backlight_get_brightness(bl));
  		return 0;
 +	}
  
 -	return s6e8fc01_write_brightness(ctx, backlight_get_brightness(bl));
 +	ret = s6e8fc01_write_brightness(ctx, backlight_get_brightness(bl));
-+	dev_info(ctx->dsi->dev, "bl: brightness=%d ret=%d\n",
++	dev_info(&ctx->dsi->dev, "bl: brightness=%d ret=%d\n",
 +		 backlight_get_brightness(bl), ret);
 +	return ret;
  }
@@ -203,11 +203,11 @@ index fe464e6..30d6402 100644
 +	int ret;
  
 -	return backlight_enable(ctx->backlight);
-+	dev_info(ctx->dsi->dev, "enable: prepared=%d brightness=%d power=%d\n",
++	dev_info(&ctx->dsi->dev, "enable: prepared=%d brightness=%d power=%d\n",
 +		 ctx->prepared, ctx->backlight->props.brightness,
 +		 ctx->backlight->props.power);
 +	ret = backlight_enable(ctx->backlight);
-+	dev_info(ctx->dsi->dev, "enable: ret=%d\n", ret);
++	dev_info(&ctx->dsi->dev, "enable: ret=%d\n", ret);
 +	return ret;
  }
  
@@ -217,11 +217,11 @@ index fe464e6..30d6402 100644
 +	int ret;
  
 -	return backlight_disable(ctx->backlight);
-+	dev_info(ctx->dsi->dev, "disable: prepared=%d brightness=%d power=%d\n",
++	dev_info(&ctx->dsi->dev, "disable: prepared=%d brightness=%d power=%d\n",
 +		 ctx->prepared, ctx->backlight->props.brightness,
 +		 ctx->backlight->props.power);
 +	ret = backlight_disable(ctx->backlight);
-+	dev_info(ctx->dsi->dev, "disable: ret=%d\n", ret);
++	dev_info(&ctx->dsi->dev, "disable: ret=%d\n", ret);
 +	return ret;
  }
  
