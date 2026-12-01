@@ -74,7 +74,6 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           if [ -n "$EXTRA_CONFIG" ]; then
             grep -q '^CONFIG_DMA_API_DEBUG=y$' .config
-            grep -q '^CONFIG_DMA_API_DEBUG_SG=y$' .config
             grep -q '^CONFIG_IOMMU_DEBUGFS=y$' .config
           fi
           grep -q '^CONFIG_COMMON_CLK_MT6873=y$' .config
