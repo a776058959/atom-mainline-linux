@@ -283,6 +283,17 @@ reported. `/sys/kernel/debug/iommu` exists but mtk-iommu exposes no
 driver-specific entries, so V131 will read the explicit DMA-API counters
 and M4U/IOVA information separately.
 
+V131 reuses the V130 kernel with a shorter one-round dmabuf/UFS stress. All
+four clients stay alive at 902 MHz/718750 uV, job IRQ reaches 8449, and the
+idle state returns to 358 MHz/562500 uV. The explicit DMA-API counters read
+`error_count=0`, `all_errors=0` and `disabled=N`; `num_errors=1` is only
+the “show at most one error” threshold, not an error count. UFS again
+performed 32 4 KiB reads with identical hashes, dma-buf returned to
+0 objects/0 bytes, and `/sys/kernel/debug/iommu` contains only `.` and
+`..` because mtk-iommu exposes no driver-specific entries. The first
+GPU/display + UFS DMA round is therefore closed; USB DMA and
+suspend/resume remain.
+
 ### PMIC, I2C5 and MT6360
 
 - MT6359 regulator/MFD infrastructure probes.
