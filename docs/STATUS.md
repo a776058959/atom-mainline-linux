@@ -69,9 +69,9 @@ provider probe:
 - a complete MT6875T GPU DT node that remains `disabled` and drops the invalid
   inherited MT8192 OPP table.
 
-The GPU/panfrost consumer is intentionally still disabled. The device reports
-an MT6875T five-shader-group GPU segment, and all MFG power domains were off
-before the test image.
+The GPU/Panfrost consumer is intentionally still disabled. The device reports
+an MT6875T five-shader-group GPU segment, and all MFG power domains remained
+off during the provider test.
 
 Build Mainline run `46288340611` and DT Check run `46288285093` succeeded.
 The V90 recovery-only image passed 32 structural/topology checks and was
@@ -80,7 +80,198 @@ default-off MFG domains were present, while GPU remained absent. It exposed an
 invalid SPMI assigned-parent and a missing BG3D clock caused by a zero-based
 clock allocation mismatch. V91 fixes both; Build Mainline run `46352999734`
 and DT Check run `46353002769` succeeded and its recovery image passed 32
-checks, but it has not been flashed.
+checks. V91 was then flashed only to `recovery` and booted manually.
+
+V91 hardware evidence confirms `spmi-mtk`, SPMI client `0-07`
+(`mt6315-regulator`), `clk-mt6873-mfg` and `mfg_bg3d` without the previous
+reparent error. VGPU and VSRAM read 750000 uV with no Linux regulator users;
+MFG0 through MFG6 remained `off-0`; and the disabled GPU device was absent.
+This validates the provider prerequisites, not GPU power sequencing, OPP,
+firmware, Job Manager or rendering.
+
+The original recovery image was restored after the V91 probe. The next prepared
+source change enables the GPU node at the verified 358 MHz clock through the
+BG3D gate, without OPP or voltage changes. This was subsequently run as the
+V92 recovery-only Panfrost probe; it is not a completed GPU enablement by
+itself.
+
+The recovery-only V92 probe then booted. Panfrost bound to `13000000.gpu`,
+identified `mali-g57`, reported `shader_present=0x50045`, enabled the BG3D
+gate, registered its three IRQs and created `/dev/dri/card0` plus
+`/dev/dri/renderD128`. After probe, runtime autosuspend left MFG0 through MFG6
+off; `Vgpu` remained enabled with one user while `vsram_others` was disabled.
+Runtime resume, Job Manager submission, OPP and rendering were unverified at
+this stage; V96–V129 later verified all four.
+The original recovery was restored after evidence collection.
+
+A runtime-resume probe image was later written on the same kernel/DTB and run
+on hardware.
+
+That run succeeded: forced `power/control=on` produced runtime `active`, all
+MFG domains on, VGPU with two users and VSRAM with one user; restoring `auto`
+returned the domains to off and VSRAM to disabled. Job Manager submission,
+OPP and rendering were later verified by V96–V129; system suspend/resume
+remains unverified.
+
+V94 reused the same kernel/DTB and ran Weston's headless GL path from the Arch
+rootfs. Panfrost still probed normally, but Weston stopped before context
+creation with `EGL surfaceless platform cannot be used`. The rootfs Mesa vendor
+library exists while the libglvnd `egl_vendor.d` configuration is absent, so
+`EGL_EXT_platform_base` was not exposed. `weston-simple-egl` never ran and
+Panfrost IRQ counters stayed at zero.
+
+V95 attempted to fix the userspace EGL selection by pointing
+`__EGL_VENDOR_LIBRARY_FILENAMES` at `libEGL_mesa.so.0` and removing the global
+surfaceless override. The V95 boot still failed with the same error: libglvnd
+expects that variable to name a vendor JSON config file, not the shared library
+itself.
+
+V96 creates `/mnt/weston-runtime/50_mesa.json` pointing to the Mesa library and
+sets the variable to that JSON file. It passed 38 structural checks and was
+written only to `recovery` with matching readback hashes, then booted.
+
+V96 reached OpenGL ES 3.1 with `GL renderer: Mali-G57 MC5 (Panfrost)`.
+Weston's headless GL compositor and `weston-simple-egl` remained alive for the
+20-second client interval. Panfrost job IRQs advanced from 107 to 4907 and
+reached 5099 after the client stopped; the MMU IRQ advanced to 2. No Panfrost
+fault, GPU reset, job timeout, MMU fault or OOM was logged.
+
+During the active client snapshot, MFG0 through MFG6 were on, VGPU read 750000
+uV with two users and VSRAM read 750000 uV with one user. After the client
+stopped, the domains returned off, VSRAM was disabled and VGPU remained enabled
+with one user. This proves GLES context creation, sustained GPU job completion
+and the power-state transitions, not pixel correctness or KMS scanout.
+
+### GPU OPP and MFG DVFS
+
+V101 matched all eight MT6875T OPP entries against the live regulator:
+358/562500, 440/587500, 523/600000, 605/612500, 688/625000,
+772/668750, 855/700000 and 902/718750 (Hz/uV). Sixteen manual
+ascending/descending transitions succeeded with VSRAM fixed at 750 mV.
+
+V102/V103 showed that four or eight default 250x250 EGL clients do not raise
+`simple_ondemand`. V104 used four fullscreen clients with vsync disabled; the
+governor reached 902 MHz/718750 uV, but Panfrost timed out, reported
+`DATA_INVALID_FAULT` and reset the GPU about 1.4 seconds later.
+
+V105 pinned 902 MHz/718750 uV at boot. Four fullscreen clients then ran for
+15 seconds without fault, timeout or reset, and job IRQs reached 70117.
+Restoring 358 MHz/562500 uV also succeeded. This isolates the failure to the
+runtime MFGPLL transition, not the 902 MHz OPP itself.
+
+V106 added an MFG mux rate-change notifier that parks `mfg_pll_sel` on
+`mfg_ref_sel` during PLL changes, but the board still reset. `mfg_ref_sel`
+read back at 218400000 or 604999878 Hz, not 26 MHz, so the parking parent was
+still a high-rate PLL.
+
+V107 put `assigned-clocks` on the topckgen node itself. V108 moved the same
+properties to the `mfgcfg` consumer node. Both builds passed DT checks, but
+the board still reset and `mfg_ref_sel` did not become 26 MHz. `clk-conf.c`
+skips assigned clocks whose provider is the node being probed.
+
+V109 set the parent directly from the topckgen probe after registering the
+provider. The new `clk_dbg` output showed
+`mfg_ref_sel parent=univpll_d6 rate=357999878`: clk framework had reparented
+it again to satisfy the 358 MHz rate request. The board still reset.
+
+V110 adds patch 0064, which limits `mfg_ref_parents[]` to `clk26m` only, so
+the rate request must use `mfgpll_ck` while the parking path stays at 26 MHz.
+Build Mainline `46455252383` and DT Check `46455259853` succeeded. V110 then
+booted and confirmed `mfg_ref_sel parent=clk26m rate=26000000`: the automatic
+governor completed 16 transitions, reached 902000000 Hz/718750 uV, kept all
+four fullscreen clients alive, advanced the Panfrost job IRQ to 85112, and
+produced no timeout, fault or reset.
+
+V111 reuses the V110 kernel and DTB with three load/idle rounds. Both recovery
+attempts produced no controlled log; expdb recorded watchdog resets
+(`wdt_status 0x5/0x6`), but the user notes that recovery entry may not have
+succeeded, so the failure cannot be attributed to the script or `kill -9`.
+V112 uses two rounds, waits five seconds after SIGTERM and drops the large
+Weston/client log dumps. It completed both rounds at 902000000 Hz/718750 uV, returned to
+358000000 Hz/562500 uV after each idle period, and advanced job IRQs to
+107092 without a timeout, fault or reset.
+
+V113 keeps the same kernel/DTB and gentle cycle, adding compact
+VGPU/VSRAM/MFG0..6 snapshots after each load and idle phase. Image
+`b62d00ba...` completed both rounds: load phases read 902000000 Hz/718750 uV,
+VSRAM enabled at 750000 uV, MFG0..6 on; idle phases read 358000000 Hz/562500
+uV, VSRAM disabled, MFG0..6 off. Job IRQs reached 113893 with no fault.
+V114 repeats the flow with three gentle rounds; image `1e6385d6...` is
+complete on hardware: every round reached 902000000 Hz/718750 uV with VSRAM
+enabled at 750000 uV and MFG0..6 on, then returned to 358000000 Hz/562500 uV
+with VSRAM disabled and MFG0..6 off. Job IRQs reached 165273 with no fault.
+V115 runs one 60-second sustained 902 MHz load phase; image `ef1b64b6...`
+completed it: 20 probes all read 902000000 Hz/718750 uV, all four clients
+stayed alive, job IRQs reached 271768, VSRAM stayed enabled at 750000 uV
+with MFG0..6 on, and the idle phase returned to 358000000 Hz/562500 uV with
+VSRAM disabled and MFG0..6 off. No fault, timeout or reset occurred.
+
+V116–V120 are the early DRM/llvmpipe path, later superseded by the Mesa
+KMSRO work in V124 and the verified client paths in V127/V129. V116 switches
+Weston from headless to the DRM backend targeting
+`/dev/dri/card1` with the GL renderer, enables the backlight and logs the DRM
+cards. The kernel registered card1 through mediatek-drm, but Weston through
+seatd could not open it (`no drm device found`). V117 uses
+`--launcher=direct`, but this Weston build still selected libseat and failed
+to open card1. V118 probes card0/card1 permissions and direct `open()`
+access, then tries `--drm-device=card1`; image `a9645ffe...` was later run.
+It opened card1 and initialized EGL/GL, but selected llvmpipe
+and then failed because no input devices were available. V119 adds
+`--continue-without-input` to test the display/KMS path first; image
+`7d6ce4bf...` brought up DSI-1 at 1080x2400@63.3 and enabled the output.
+Four clients stayed alive, but `job_irq=0` and the GPU stayed at 358 MHz:
+Weston used llvmpipe and the clients did not submit Panfrost jobs. V120
+restores the per-client log dump to identify the client renderer; image
+`9c14f600...` confirms the clients tried Zink and failed to use Panfrost.
+`libweston-15` has no separate render-device option; the GL renderer uses the
+display DRM fd. That early llvmpipe limitation was later resolved through
+Mesa KMSRO and explicit DMA-BUF clients, not by adding a MediaTek render node.
+
+V121 takes the Mesa KMSRO route and performs a read-only probe of the DRM
+node ownership/permissions, Mesa DRI drivers, EGL vendor JSON and Mesa
+environment variables to confirm whether a MediaTek KMS + Panfrost render
+pairing is available. It confirmed card0/renderD128=panfrost and
+card1=mediatek-drm, all 0600 root:root; the chroot probe could not run
+because the Arch rootfs has no `/bin/sh`. V122 reads `/arch/usr/lib/dri`
+and the EGL vendor JSON directly: `mediatek_dri.so`, `panfrost_dri.so`,
+`libEGL_mesa.so.0` and `libgbm.so.1` are present, while
+`/usr/share/glvnd/egl_vendor.d` is missing. V123 confirms both DRI drivers
+contain `kmsro`. V124 forces `MESA_LOADER_DRIVER_OVERRIDE=mediatek` and
+Weston reports `GL renderer: Mali-G57 MC5 (Panfrost)` with DSI-1
+1080x2400@63.3 scanout, job IRQ 66110 and 902 MHz reached. Client
+`weston-simple-egl` still logs `DRM_IOCTL_MODE_CREATE_DUMB failed`.
+
+V125 forces `EGL_PLATFORM=wayland` for the clients; Weston remains on
+Mali-G57 MC5 (Panfrost), DSI-1 scanout stays enabled, all four clients stay
+alive and the load phase reads 902000000 Hz/718750 uV with job IRQ 61902.
+The client DUMB error was unchanged at this point. V127 and V129 later
+verified the shm and dmabuf client paths; the `simple-egl` DUMB path is a
+separate Mesa/client limitation.
+
+V126 confirms the Arch rootfs has no strace/lsof and the client logs begin
+and end at `DRM_IOCTL_MODE_CREATE_DUMB failed`, which is Mesa renderonly
+creating a scanout buffer on card1. V127 uses four `weston-simple-shm`
+clients: all stay alive, Weston remains on Mali-G57 MC5 (Panfrost), DSI-1
+stays at 1080x2400@63.3, job IRQ reaches 8961 and no DUMB errors occur. The
+panel/KMSRO path is functional. V129 later verified the dmabuf client path;
+the `simple-egl` renderonly/DUMB path remains a separate client limitation.
+The user visually confirmed four animated colored
+windows on the physical panel (two separate and two overlapping), which is
+direct pixel-output evidence for Panfrost + KMSRO + DSI-1.
+
+V128 uses four `weston-simple-dmabuf-egl` clients. Weston remains on
+Mali-G57 MC5 (Panfrost) with DSI-1 scanout and job IRQ 113, but all clients
+exit with `failed to get gbm_bo_handle`. The clients inherited the global
+`MESA_LOADER_DRIVER_OVERRIDE=mediatek` used by Weston for KMSRO, so their
+render-node GBM device did not load Panfrost. This is not a kernel
+DMA/IOMMU fault. V129 overrides the variable to `panfrost` for the clients
+only. On hardware all four clients stayed alive, each held `renderD128`
+descriptors, Weston remained on Mali-G57 MC5 (Panfrost) with DSI-1
+scanout, and job IRQ rose to 8543 with no GBM/DUMB error, GPU fault or
+IOMMU fault. The user visually confirmed four black-background windows
+with moving colored blocks (two separate and two overlapping). The full
+Panfrost -> DMA-BUF -> Weston -> MediaTek KMSRO -> DSI-1 path is verified
+for this client.
 
 ### PMIC, I2C5 and MT6360
 
@@ -239,7 +430,9 @@ The log and analyzer passed all V61 gates. The original recovery was restored
 and every protected partition hash was revalidated.
 
 DMA mapping, TLB invalidation, OVL/RDMA traffic, DRM component binding and
-scanout remain unverified.
+scanout were unverified at Stage C2a. Stage C2b and V127/V129 later verified
+basic DRM binding and DSI scanout; DMA mapping, TLB behavior and error
+recovery remain open.
 
 ### Stage C2b: V62 found a missing mutex component mapping
 
@@ -555,8 +748,9 @@ which is OVL0 on this path. OVL0 IRQ advanced from 38 to 292 and no vblank wait
 timed out, matching the upstream implementation.
 
 This establishes basic visible output for the direct `OVL0 -> RDMA0 -> DSI0`
-path. Animation, long-running stability, standalone panel power-up, userspace
-Weston and the full PQ chain remain unverified.
+path. V76/V80/V127/V129 later verified animation, long-running flip stress
+and userspace Weston/Panfrost output; standalone panel power-up and the full
+PQ chain remain unverified.
 
 V71 reused the exact V70 kernel/DTB and changed only the initramfs. It wrote an
 initial white frame and then six timed white/gray updates. The user directly
@@ -741,20 +935,19 @@ distribution is deferred; `multi-user.target` remains unverified.
 
 ## Pending
 
-- build and hardware-validate the prepared MT6315/SPMI and MFG clock/power
-  prerequisite patches; the GPU node itself remains disabled;
+- treat `weston-simple-egl` buffer creation through the KMSRO path as a
+  separate Mesa/client limitation; the V129 dmabuf client path is verified,
+  so proceed with IOMMU/DMA and suspend/resume;
 
 - standalone panel/backlight power-up without relying on LK pre-initialization;
 - full distribution and display-manager/session startup, deferred until
   kernel hardware support progresses and a complete rootfs is available;
 - display input devices, seat assignment and interactive clients (touch is
   deferred until core rootfs, GPU/IOMMU, panel power and suspend/resume work);
-- Weston GL/GPU rendering and Panfrost;
 - complete vendor PQ component chain and routing;
 - MT6873 SMI traffic validation, LARB0 WRR handling and legacy IOMMU bank
   fault-reporting;
 - IOMMU DMA mapping, TLB fault/recovery and suspend/resume;
-- GPU/Panfrost;
 - camera, audio, video codec and other multimedia blocks;
 - full pinmux/eINT lifecycle validation;
 - suspend/resume and error recovery across storage, USB, PMIC and display.
