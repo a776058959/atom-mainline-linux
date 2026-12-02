@@ -102,10 +102,18 @@ jobs:
             -nostdlib -static -ffreestanding \
             -fno-builtin -fno-stack-protector -O2 -Wall -Wextra -Werror \
             -Wl,-e,_start -o i2cprobe tools/i2cprobe.c
+          aarch64-linux-gnu-gcc \
+            -nostdlib -static -ffreestanding \
+            -fno-builtin -fno-stack-protector -O2 -Wall -Wextra -Werror \
+            -Wl,-e,_start -o i2cbias tools/i2cbias.c
           file i2cprobe | tee i2cprobe.file
           grep -q 'ARM aarch64' i2cprobe.file
+          file i2cbias | tee i2cbias.file
+          grep -q 'ARM aarch64' i2cbias.file
           readelf -h i2cprobe > i2cprobe.readelf
           grep -q 'Machine:.*AArch64' i2cprobe.readelf
+          readelf -h i2cbias > i2cbias.readelf
+          grep -q 'Machine:.*AArch64' i2cbias.readelf
 
       - name: Build Image.gz and atom DTB
         run: |
@@ -123,6 +131,7 @@ jobs:
         run: |
           sha256sum \
             i2cprobe \
+            i2cbias \
             linux/arch/arm64/boot/Image.gz \
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb \
             > build-outputs.sha256
@@ -138,5 +147,8 @@ jobs:
             i2cprobe
             i2cprobe.file
             i2cprobe.readelf
+            i2cbias
+            i2cbias.file
+            i2cbias.readelf
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb

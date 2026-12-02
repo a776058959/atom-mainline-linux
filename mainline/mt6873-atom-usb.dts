@@ -47,6 +47,7 @@
 #define ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_AP	2
 #define ATOM_MT6873_CLK_INFRA_AO_GCE_CG		9
 #define ATOM_MT6873_CLK_INFRA_AO_I2C0_CG	12
+#define ATOM_MT6873_CLK_INFRA_AO_I2C6_CG	130
 #define ATOM_MT6873_CLK_INFRA_AO_UART0_CG	22
 #define ATOM_MT6873_CLK_INFRA_AO_UNIPRO_SYSCLK_CG	66
 #define ATOM_MT6873_CLK_INFRA_AO_UFS_MP_SAP_BCLK_CG	68
@@ -56,6 +57,7 @@
 #define ATOM_MT6873_CLK_INFRA_AO_AP_DMA_CG	129
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_W_AP_I2C5_CG_RO	1
 #define ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C0_CG_RO	1
+#define ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO	2
 #define ATOM_MT6873_CLK_TOP_MUX_DISP		5
 #define ATOM_MT6873_CLK_TOP_MUX_MFG_PLL		21
 #define ATOM_MT6873_CLK_TOP_MUX_MFG_REF		22
@@ -79,6 +81,8 @@
 #define ATOM_MT6873_PINMUX_GPIO203_SDA5	((203 << 8) | 1)
 #define ATOM_MT6873_PINMUX_GPIO204_SCL0	((204 << 8) | 1)
 #define ATOM_MT6873_PINMUX_GPIO205_SDA0	((205 << 8) | 1)
+#define ATOM_MT6873_PINMUX_GPIO200_SCL6	((200 << 8) | 1)
+#define ATOM_MT6873_PINMUX_GPIO201_SDA6	((201 << 8) | 1)
 
 #define ATOM_MT6873_POWER_DOMAIN_CONN	2
 #define ATOM_MT6873_POWER_DOMAIN_MFG0	3
@@ -527,6 +531,30 @@
 			#size-cells = <0>;
 			status = "okay";
 		};
+
+		/*
+		 * I2C6 carries the display bias device at 0x3e. Keep the
+		 * vendor child out of this stage and expose the controller
+		 * to i2c-dev for a read-only register probe.
+		 */
+		i2c@11f01000 {
+			compatible = "mediatek,mt6873-i2c",
+				     "mediatek,mt8192-i2c";
+			reg = <0 0x11f01000 0 0x1000>,
+			      <0 0x10217580 0 0x80>;
+			interrupts = <GIC_SPI 118 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&imp_iic_wrap_n
+				  ATOM_MT6873_CLK_IMP_IIC_WRAP_N_AP_I2C6_CG_RO>,
+				 <&infracfg ATOM_MT6873_CLK_INFRA_AO_I2C6_CG>;
+			clock-names = "main", "dma";
+			clock-div = <3>;
+			clock-frequency = <400000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&atom_i2c6_pins>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+		};
 	};
 };
 
@@ -893,6 +921,13 @@
 		pins-bus {
 			pinmux = <ATOM_MT6873_PINMUX_GPIO204_SCL0
 				  ATOM_MT6873_PINMUX_GPIO205_SDA0>;
+		};
+	};
+
+	atom_i2c6_pins: mainline-i2c6-pins {
+		pins-bus {
+			pinmux = <ATOM_MT6873_PINMUX_GPIO200_SCL6
+				  ATOM_MT6873_PINMUX_GPIO201_SDA6>;
 		};
 	};
 
