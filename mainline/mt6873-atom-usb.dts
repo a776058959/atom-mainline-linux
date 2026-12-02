@@ -15,6 +15,7 @@
 #include "mt8192.dtsi"
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/phy/phy.h>
@@ -993,6 +994,15 @@
 
 		rtc {
 			compatible = "mediatek,mt6358-rtc";
+		};
+
+		keys {
+			compatible = "mediatek,mt6358-keys";
+
+			power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
 		};
 	};
 };
