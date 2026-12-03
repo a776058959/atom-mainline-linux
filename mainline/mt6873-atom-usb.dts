@@ -1017,7 +1017,7 @@
  * Mainline battery description. The vendor dtbo has its own /battery node;
  * use a different node name so the two descriptions do not collide.
  */
-battery_profile: battery-profile {
+battery_profile: battery_profile {
 	compatible = "simple-battery";
 	device-chemistry = "lithium-ion";
 	voltage-min-design-microvolt = <3400000>;
@@ -1027,7 +1027,7 @@ battery_profile: battery-profile {
 	constant-charge-voltage-max-microvolt = <4450000>;
 };
 
-mainline_battery: mainline-battery {
+mainline_battery: mainline_battery {
 	compatible = "adc-battery";
 	io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
 		      <&pmic_adc MT6359_AUXADC_IBAT>,
