@@ -106,14 +106,21 @@ jobs:
             -nostdlib -static -ffreestanding \
             -fno-builtin -fno-stack-protector -O2 -Wall -Wextra -Werror \
             -Wl,-e,_start -o i2cbias tools/i2cbias.c
+          aarch64-linux-gnu-gcc \
+            -static -O2 -Wall -Wextra -Werror \
+            -o powerkey-blank tools/powerkey-blank.c
           file i2cprobe | tee i2cprobe.file
           grep -q 'ARM aarch64' i2cprobe.file
           file i2cbias | tee i2cbias.file
           grep -q 'ARM aarch64' i2cbias.file
+          file powerkey-blank | tee powerkey-blank.file
+          grep -q 'ARM aarch64' powerkey-blank.file
           readelf -h i2cprobe > i2cprobe.readelf
           grep -q 'Machine:.*AArch64' i2cprobe.readelf
           readelf -h i2cbias > i2cbias.readelf
           grep -q 'Machine:.*AArch64' i2cbias.readelf
+          readelf -h powerkey-blank > powerkey-blank.readelf
+          grep -q 'Machine:.*AArch64' powerkey-blank.readelf
 
       - name: Build Image.gz and atom DTB
         run: |
@@ -132,6 +139,7 @@ jobs:
           sha256sum \
             i2cprobe \
             i2cbias \
+            powerkey-blank \
             linux/arch/arm64/boot/Image.gz \
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb \
             > build-outputs.sha256
@@ -150,5 +158,8 @@ jobs:
             i2cbias
             i2cbias.file
             i2cbias.readelf
+            powerkey-blank
+            powerkey-blank.file
+            powerkey-blank.readelf
             linux/arch/arm64/boot/Image.gz
             linux/arch/arm64/boot/dts/mediatek/mt6873-atom-usb.dtb
