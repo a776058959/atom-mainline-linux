@@ -1017,24 +1017,26 @@
  * Mainline battery description. The vendor dtbo has its own /battery node;
  * use a different node name so the two descriptions do not collide.
  */
-battery_profile: battery_profile {
-	compatible = "simple-battery";
-	device-chemistry = "lithium-ion";
-	voltage-min-design-microvolt = <3400000>;
-	voltage-max-design-microvolt = <4450000>;
-	charge-full-design-microamp-hours = <4520000>;
-	constant-charge-current-max-microamp = <2000000>;
-	constant-charge-voltage-max-microvolt = <4450000>;
-};
+&{/} {
+	battery_profile: battery_profile {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion";
+		voltage-min-design-microvolt = <3400000>;
+		voltage-max-design-microvolt = <4450000>;
+		charge-full-design-microamp-hours = <4520000>;
+		constant-charge-current-max-microamp = <2000000>;
+		constant-charge-voltage-max-microvolt = <4450000>;
+	};
 
-mainline_battery: mainline_battery {
-	compatible = "adc-battery";
-	io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
-		      <&pmic_adc MT6359_AUXADC_IBAT>,
-		      <&pmic_adc MT6359_AUXADC_BAT_TEMP>;
-	io-channel-names = "voltage", "current", "temperature";
-	monitored-battery = <&battery_profile>;
-	power-supplies = <&mt6360_charger>;
+	mainline_battery: mainline_battery {
+		compatible = "adc-battery";
+		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
+			      <&pmic_adc MT6359_AUXADC_IBAT>,
+			      <&pmic_adc MT6359_AUXADC_BAT_TEMP>;
+		io-channel-names = "voltage", "current", "temperature";
+		monitored-battery = <&battery_profile>;
+		power-supplies = <&mt6360_charger>;
+	};
 };
 
 /*
