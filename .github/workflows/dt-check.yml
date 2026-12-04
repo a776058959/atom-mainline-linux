@@ -72,6 +72,7 @@ jobs:
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/display/panel/samsung,s6e8fc01.yaml"
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/gpu/arm,mali-bifrost.yaml"
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml"
+          SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/iio/adc/mediatek,mt6360-adc.yaml"
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/iio/adc/mediatek,mt6359-auxadc.yaml"
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/iommu/mediatek,iommu.yaml"
           SCHEMA_FILES="$SCHEMA_FILES:Documentation/devicetree/bindings/mailbox/mediatek,gce-mailbox.yaml"

@@ -441,6 +441,11 @@
 				interrupt-controller;
 				#interrupt-cells = <1>;
 
+				mt6360_adc: adc {
+					compatible = "mediatek,mt6360-adc";
+					#io-channel-cells = <1>;
+				};
+
 				/*
 				 * The upstream MT6360 regulator driver fixes
 				 * regulators_node to the singular "regulator".
@@ -1030,8 +1035,8 @@
 
 	mainline_battery: mainline_battery {
 		compatible = "adc-battery";
-		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
-			      <&pmic_adc MT6359_AUXADC_IBAT>,
+		/* MT6360 ADC channels: VBAT=4, IBAT=6. */
+		io-channels = <&mt6360_adc 4>, <&mt6360_adc 6>,
 			      <&pmic_adc MT6359_AUXADC_BAT_TEMP>;
 		io-channel-names = "voltage", "current", "temperature";
 		monitored-battery = <&battery_profile>;
