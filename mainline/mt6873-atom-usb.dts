@@ -1041,6 +1041,7 @@
 		io-channel-names = "voltage", "current", "temperature";
 		monitored-battery = <&battery_profile>;
 		power-supplies = <&mt6360_charger>;
+		iio-values-are-micro;
 	};
 };
 
