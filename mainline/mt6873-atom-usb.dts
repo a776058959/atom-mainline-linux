@@ -963,7 +963,6 @@
 		pins-reset {
 			pinmux = <ATOM_MT6873_PINMUX_GPIO20_GPIO>;
 			bias-pull-up;
-			drive-strength = <2>;
 		};
 	};
 

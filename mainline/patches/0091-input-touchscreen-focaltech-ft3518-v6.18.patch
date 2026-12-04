@@ -48,7 +48,7 @@ new file mode 100644
 +  - touchscreen-size-x
 +  - touchscreen-size-y
 +
-+additionalProperties: false
++unevaluatedProperties: false
 diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchscreen/focaltech_ft3518.c
 new file mode 100644
 --- /dev/null
@@ -305,7 +305,7 @@ new file mode 100644
 +	}
 +
 +	input->name = "FocalTech FT3518 Touchscreen";
-+	input->id.bus = BUS_I2C;
++	input->id.bustype = BUS_I2C;
 +	input->id.vendor = 0x0e;
 +	input->id.product = 0x3518;
 +	input->id.version = 0x0001;
