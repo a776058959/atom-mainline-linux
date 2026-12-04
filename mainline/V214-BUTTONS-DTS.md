@@ -46,7 +46,12 @@
 2026-12-04 已在唯一授权设备 `M2004J7AC` 上执行 recovery-only 刷写：
 写入前 recovery 哈希为 `31750d15491bc5eb7ef8b8f30efb00776324fd7e1c1ae1bc9a2930aa761d7ef0`，
 写入回读哈希与候选镜像一致，分区尾部哈希保持不变；设备未自动重启。
-尚未完成实机 `mt6779-keypad` probe 和三键事件采集。
+实机日志已确认 `mt6779-keypad` 成功注册为 `input0`，
+`mtk-pmic-keys` 注册为 `input1`；脚本找到
+`/dev/input/event0` 与 `/dev/input/event1` 并完成 30 秒采集，
+随后通过 `sysrq b` 重启。当前日志中两路 IRQ 均为 0，且没有
+`source=... raw=...` 事件行，因此只证明 probe/节点绑定成功，
+尚未证明本轮实际按键上报；需要在采集窗口内各按一次三键。
 
 ## 预期采集
 
