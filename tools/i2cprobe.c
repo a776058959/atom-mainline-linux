@@ -458,6 +458,7 @@ static long read_register(long fd, u8 reg, u8 *value)
 {
 	struct i2c_msg msgs[2];
 	struct i2c_rdwr_ioctl_data transaction;
+	long ret;
 
 	msgs[0].addr = FT3518_ADDR;
 	msgs[0].flags = 0;
@@ -471,7 +472,13 @@ static long read_register(long fd, u8 reg, u8 *value)
 
 	transaction.msgs = msgs;
 	transaction.nmsgs = 2;
-	return sys_ioctl(fd, I2C_RDWR, &transaction);
+	/*
+	 * I2C_RDWR returns the number of messages transferred, not zero.
+	 * Normalize the successful two-message register read to zero so the
+	 * callers can keep using the usual "0 means success" convention.
+	 */
+	ret = sys_ioctl(fd, I2C_RDWR, &transaction);
+	return ret == 2 ? 0 : ret;
 }
 
 static int run(void)
