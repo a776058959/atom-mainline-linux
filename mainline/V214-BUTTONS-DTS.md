@@ -1,4 +1,4 @@
-# V214：主线 KPD 节点与三键采集准备
+# V214：主线 KPD 节点与三键采集
 
 日期：2026-12-04
 
@@ -37,8 +37,16 @@
 
 ## 验证状态
 
-仓库现有 DTS 拓扑检查及采集脚本的 shell 语法检查通过。尚未执行
-v6.18.59 内核构建、keypad schema 校验、initramfs 打包、刷入或实机按键测试。
+仓库 DTS 拓扑检查及采集脚本的 shell 语法检查通过。GitHub Actions run
+`47359394514` 已完成 v6.18.59 内核与 DTB 构建；V214 initramfs 已重新打包。
+`recovery-mainline-v214-keypad.img` 为 22,632,448 字节，SHA-256 为
+`e9ba4885a93b1a27ebb27226bce6166996b8a2afffa09664b03325dadf6681b3`。
+镜像结构、DT table、ramdisk 标记和大小限制均通过本地校验。
+
+2026-12-04 已在唯一授权设备 `M2004J7AC` 上执行 recovery-only 刷写：
+写入前 recovery 哈希为 `31750d15491bc5eb7ef8b8f30efb00776324fd7e1c1ae1bc9a2930aa761d7ef0`，
+写入回读哈希与候选镜像一致，分区尾部哈希保持不变；设备未自动重启。
+尚未完成实机 `mt6779-keypad` probe 和三键事件采集。
 
 ## 预期采集
 
