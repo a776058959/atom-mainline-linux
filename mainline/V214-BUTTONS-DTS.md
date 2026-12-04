@@ -1,0 +1,55 @@
+# V214：主线 KPD 节点与三键采集准备
+
+日期：2026-12-04
+
+## 本轮变更
+
+- 在 `mainline/mt6873-atom-usb.dts` 增加独立的
+  `keyboard@10010000` 节点：
+  - `compatible = "mediatek,mt6873-keypad", "mediatek,mt6779-keypad"`
+  - `reg = 0x10010000/0x1000`
+  - 厂商 live DTS 对应的 GIC SPI 74、上升沿触发
+  - `clk26m`，`clock-names = "kpd"`
+  - 8 行 × 9 列矩阵
+  - row 0 / col 0 为 `KEY_VOLUMEUP`，row 0 / col 1 为
+    `KEY_VOLUMEDOWN`
+- 保留 `lk_overlay_targets` 下原有 disabled `keypad` placeholder，
+  避免厂商 dtbo fixup 改写真实主线节点。
+- 在 `atom-ufs-drivers.config` 打开 `CONFIG_KEYBOARD_MT6779=y`。
+- 在 DT 检查 workflow 纳入 `mediatek,mt6779-keypad.yaml`。
+- 新增 `tools/keypad-rootfs/init`，启动后同时按设备名采集
+  `mtk-pmic-keys` 与 `mt6779-keypad` 的 input event，结束后通过
+  `sysrq b` 重启。
+
+## 依据与边界
+
+- 厂商 live DTS 的 `kp@10010000` 使用 `0x10010000`、IRQ
+  `<0 0x4a 1>`（`IRQ_TYPE_EDGE_RISING`）、72 项硬件表；`0x73/0x72` 分别是 Linux
+  `KEY_VOLUMEUP/KEY_VOLUMEDOWN`。主线节点按现有 GIC 格式加第四单元 `0`。
+- 上游 v6.18.59 `mt6779-keypad` 已匹配 `mediatek,mt6873-keypad`，
+  并要求 `reg`、IRQ、`kpd` 时钟、矩阵尺寸和 `linux,keymap`。
+- 本轮没有设置 `wakeup-source`，也没有改写 PMIC key 的唤醒策略；
+  先分离“音量键能否注册/上报”和“按键是否改变 s2idle 唤醒”。
+- 尚未证明 MT6873 的真实 KPD 时钟/引脚在该正式 DTS 中可独立工作；
+  `clk26m` 是上游 MT8183 参考接法；厂商驱动可在没有 `kpd-clk`
+  属性时继续运行。必须以构建、probe、`/dev/input` 事件和 IRQ
+  计数分别验收。
+
+## 验证状态
+
+仓库现有 DTS 拓扑检查及采集脚本的 shell 语法检查通过。尚未执行
+v6.18.59 内核构建、keypad schema 校验、initramfs 打包、刷入或实机按键测试。
+
+## 预期采集
+
+启动 V214 后，串口/pstore 应出现：
+
+```text
+ATOM-KEYPAD-V214: power=/dev/input/eventN volume=/dev/input/eventM
+ATOM-KEYPAD-V214: source=power raw=...
+ATOM-KEYPAD-V214: source=volume raw=...
+```
+
+用户只需各按一次电源、音量上、音量下；不要长按。采集脚本
+默认约 30 秒，随后自动 `sysrq b`。若 `volume=missing`，说明
+要先看 keypad probe/deferred-probe，而不是修改键值表。
