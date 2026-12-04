@@ -79,6 +79,8 @@
 #define ATOM_MT6873_PINMUX_GPIO111_GPIO	(111 << 8)
 #define ATOM_MT6873_PINMUX_GPIO112_GPIO	(112 << 8)
 #define ATOM_MT6873_PINMUX_GPIO113_GPIO	(113 << 8)
+#define ATOM_MT6873_PINMUX_GPIO20_GPIO	(20 << 8)
+#define ATOM_MT6873_PINMUX_GPIO21_GPIO	(21 << 8)
 #define ATOM_MT6873_PINMUX_GPIO202_SCL5	((202 << 8) | 1)
 #define ATOM_MT6873_PINMUX_GPIO203_SDA5	((203 << 8) | 1)
 #define ATOM_MT6873_PINMUX_GPIO204_SCL0	((204 << 8) | 1)
@@ -455,7 +457,7 @@
 				regulator {
 					compatible = "mediatek,mt6360-regulator";
 
-					ldo2 {
+					mt6360_ldo2: ldo2 {
 						regulator-name = "vtp";
 						regulator-min-microvolt = <3300000>;
 						regulator-max-microvolt = <3300000>;
@@ -537,6 +539,19 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 			status = "okay";
+
+			touchscreen@38 {
+				compatible = "focaltech,ft3518";
+				reg = <0x38>;
+				interrupt-parent = <&pio>;
+				interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
+				reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
+				avdd-supply = <&mt6360_ldo2>;
+				pinctrl-names = "default";
+				pinctrl-0 = <&atom_touch_pins>;
+				touchscreen-size-x = <1080>;
+				touchscreen-size-y = <2400>;
+			};
 		};
 
 		/*
@@ -935,6 +950,20 @@
 		pins-bus {
 			pinmux = <ATOM_MT6873_PINMUX_GPIO200_SCL6
 				  ATOM_MT6873_PINMUX_GPIO201_SDA6>;
+		};
+	};
+
+	atom_touch_pins: mainline-touch-pins {
+		pins-int {
+			pinmux = <ATOM_MT6873_PINMUX_GPIO21_GPIO>;
+			bias-pull-up;
+			input-enable;
+		};
+
+		pins-reset {
+			pinmux = <ATOM_MT6873_PINMUX_GPIO20_GPIO>;
+			bias-pull-up;
+			drive-strength = <2>;
 		};
 	};
 
