@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,427 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -189,7 +189,10 @@ new file mode 100644
 +}
 +
 +static unsigned int ft3518_irq_count;
++static unsigned int ft3518_dup_count;
 +static ktime_t ft3518_last_irq;
++static u8 ft3518_last_frame[FT3518_DATA_LEN];
++static bool ft3518_have_last;
 +
 +static irqreturn_t ft3518_irq(int irq, void *data)
 +{
@@ -223,6 +226,14 @@ new file mode 100644
 +					       PM_QOS_DEFAULT_VALUE);
 +		return IRQ_HANDLED;
 +	}
++	if (ft3518_have_last && !memcmp(buf, ft3518_last_frame, sizeof(buf))) {
++		ft3518_dup_count++;
++		cpu_latency_qos_update_request(&ts->tp_qos_request,
++					       PM_QOS_DEFAULT_VALUE);
++		return IRQ_HANDLED;
++	}
++	memcpy(ft3518_last_frame, buf, sizeof(buf));
++	ft3518_have_last = true;
 +
 +	points = buf[FT3518_REG_TD_STATUS] & 0x0F;
 +	if (points > FT3518_MAX_TOUCHES)
@@ -269,8 +280,8 @@ new file mode 100644
 +
 +		if (!(ft3518_irq_count++ & 7))
 +			dev_info(&ts->client->dev,
-+				 "irq n=%u interval=%lldus handler=%lldus points=%u fod=%02x ack=%02x\n",
-+				 ft3518_irq_count,
++				 "irq n=%u dup=%u interval=%lldus handler=%lldus points=%u fod=%02x ack=%02x\n",
++				 ft3518_irq_count, ft3518_dup_count,
 +				 ktime_us_delta(t0, ft3518_last_irq),
 +				 ktime_us_delta(t1, t0), points, fod[1], ack);
 +		ft3518_last_irq = t0;
