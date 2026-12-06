@@ -557,7 +557,7 @@
 				compatible = "focaltech,ft3518";
 				reg = <0x38>;
 				interrupt-parent = <&pio>;
-				interrupts = <21 IRQ_TYPE_EDGE_FALLING>;
+				interrupts = <21 IRQ_TYPE_LEVEL_LOW>;
 				reset-gpios = <&pio 20 GPIO_ACTIVE_LOW>;
 				avdd-supply = <&mt6360_ldo2>;
 				pinctrl-names = "default";

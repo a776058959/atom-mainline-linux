@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,412 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -296,6 +296,7 @@ new file mode 100644
 +	struct input_dev *input;
 +	u32 x_max;
 +	u32 y_max;
++	unsigned long irq_flags;
 +	int ret;
 +
 +	ts = devm_kzalloc(&client->dev, sizeof(*ts), GFP_KERNEL);
@@ -376,9 +377,13 @@ new file mode 100644
 +	ts->input = input;
 +
 +	cpu_latency_qos_add_request(&ts->tp_qos_request, PM_QOS_DEFAULT_VALUE);
++	irq_flags = irq_get_trigger_type(client->irq);
++	if (irq_flags == IRQF_TRIGGER_NONE)
++		irq_flags = IRQF_TRIGGER_FALLING;
++	irq_flags |= IRQF_ONESHOT;
 +	ret = devm_request_threaded_irq(&client->dev, client->irq, NULL,
 +					ft3518_irq,
-+					IRQF_ONESHOT | IRQF_TRIGGER_FALLING,
++					irq_flags,
 +					client->name, ts);
 +	if (ret) {
 +		cpu_latency_qos_remove_request(&ts->tp_qos_request);
