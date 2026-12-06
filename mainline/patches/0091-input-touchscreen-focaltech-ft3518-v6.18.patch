@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,386 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -258,6 +258,20 @@ new file mode 100644
 +	return IRQ_HANDLED;
 +}
 +
++static void ft3518_dump_regs(struct ft3518_ts *ts)
++{
++	static const u8 regs[] = { 0x81, 0x85, 0x86, 0x88, 0x8c, 0x8d };
++	u8 val;
++	int i, ret;
++
++	for (i = 0; i < ARRAY_SIZE(regs); i++) {
++		val = 0;
++		ret = ft3518_i2c_read(ts, regs[i], &val, 1);
++		dev_info(&ts->client->dev, "reg 0x%02x = 0x%02x ret=%d\n",
++			 regs[i], val, ret);
++	}
++}
++
 +static int ft3518_probe(struct i2c_client *client)
 +{
 +	struct ft3518_ts *ts;
@@ -313,6 +327,7 @@ new file mode 100644
 +		dev_err(&client->dev, "FT3518 chip ID not found\n");
 +		goto err_disable_regulator;
 +	}
++	ft3518_dump_regs(ts);
 +
 +	input = devm_input_allocate_device(&client->dev);
 +	if (!input) {
