@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,371 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -184,8 +184,12 @@ new file mode 100644
 +	return -ENODEV;
 +}
 +
++static unsigned int ft3518_irq_count;
++static ktime_t ft3518_last_irq;
++
 +static irqreturn_t ft3518_irq(int irq, void *data)
 +{
++	ktime_t t0 = ktime_get();
 +	struct ft3518_ts *ts = data;
 +	u8 buf[FT3518_DATA_LEN];
 +	u32 active = 0;
@@ -238,6 +242,18 @@ new file mode 100644
 +
 +	input_report_key(ts->input, BTN_TOUCH, active != 0);
 +	input_sync(ts->input);
++
++	{
++		ktime_t t1 = ktime_get();
++
++		if (!(ft3518_irq_count++ & 7))
++			dev_info(&ts->client->dev,
++				 "irq n=%u interval=%lldus handler=%lldus points=%u\n",
++				 ft3518_irq_count,
++				 ktime_us_delta(t0, ft3518_last_irq),
++				 ktime_us_delta(t1, t0), points);
++		ft3518_last_irq = t0;
++	}
 +
 +	return IRQ_HANDLED;
 +}
