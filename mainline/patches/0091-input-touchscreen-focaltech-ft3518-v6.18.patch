@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,404 @@
+@@ -0,0 +1,407 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -201,7 +201,7 @@ new file mode 100644
 +	int ret;
 +	int i;
 +
-+	pm_qos_update_request_timeout(&ts->tp_qos_request, 500, 20 * 1000);
++	cpu_latency_qos_update_request(&ts->tp_qos_request, 500);
 +	ktime_t tr0 = ktime_get();
 +	s64 read_us;
 +
@@ -214,8 +214,11 @@ new file mode 100644
 +		dev_info(&ts->client->dev,
 +			 "slow read n=%u read=%lldus ret=%d\n",
 +			 ft3518_irq_count, read_us, ret);
-+	if (ret)
++	if (ret) {
++		cpu_latency_qos_update_request(&ts->tp_qos_request,
++					       PM_QOS_DEFAULT_VALUE);
 +		return IRQ_HANDLED;
++	}
 +
 +	points = buf[FT3518_REG_TD_STATUS] & 0x0F;
 +	if (points > FT3518_MAX_TOUCHES)
@@ -268,6 +271,7 @@ new file mode 100644
 +				 ktime_us_delta(t1, t0), points, fod[1]);
 +		ft3518_last_irq = t0;
 +	}
++	cpu_latency_qos_update_request(&ts->tp_qos_request, PM_QOS_DEFAULT_VALUE);
 +
 +	return IRQ_HANDLED;
 +}
@@ -371,14 +375,13 @@ new file mode 100644
 +
 +	ts->input = input;
 +
-+	pm_qos_add_request(&ts->tp_qos_request, PM_QOS_CPU_DMA_LATENCY,
-+			   PM_QOS_DEFAULT_VALUE);
++	cpu_latency_qos_add_request(&ts->tp_qos_request, PM_QOS_DEFAULT_VALUE);
 +	ret = devm_request_threaded_irq(&client->dev, client->irq, NULL,
 +					ft3518_irq,
 +					IRQF_ONESHOT | IRQF_TRIGGER_FALLING,
 +					client->name, ts);
 +	if (ret) {
-+		pm_qos_remove_request(&ts->tp_qos_request);
++		cpu_latency_qos_remove_request(&ts->tp_qos_request);
 +		dev_err(&client->dev, "failed to request irq %d: %d\n",
 +			client->irq, ret);
 +		goto err_disable_regulator;
@@ -399,7 +402,7 @@ new file mode 100644
 +	struct ft3518_ts *ts = i2c_get_clientdata(client);
 +
 +	disable_irq(client->irq);
-+	pm_qos_remove_request(&ts->tp_qos_request);
++	cpu_latency_qos_remove_request(&ts->tp_qos_request);
 +	regulator_disable(ts->avdd);
 +}
 +
