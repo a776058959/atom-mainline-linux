@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,397 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -199,10 +199,18 @@ new file mode 100644
 +	int ret;
 +	int i;
 +
++	ktime_t tr0 = ktime_get();
++	s64 read_us;
++
 +	mutex_lock(&ts->lock);
 +	ft3518_i2c_read(ts, FT3518_REG_FOD_OUTPUT, fod, sizeof(fod));
 +	ret = ft3518_i2c_read(ts, 0x00, buf, sizeof(buf));
 +	mutex_unlock(&ts->lock);
++	read_us = ktime_us_delta(ktime_get(), tr0);
++	if (ret || read_us > 5000)
++		dev_info(&ts->client->dev,
++			 "slow read n=%u read=%lldus ret=%d\n",
++			 ft3518_irq_count, read_us, ret);
 +	if (ret)
 +		return IRQ_HANDLED;
 +
