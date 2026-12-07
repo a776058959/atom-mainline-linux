@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,456 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -224,6 +224,8 @@ new file mode 100644
 +		if (ret)
 +			break;
 +
++		points = buf[FT3518_REG_TD_STATUS] & 0x0F;
++
 +		/*
 +		 * An empty read is not a finger lift: the controller
 +		 * buffers frames, and a zero point counter only means no
@@ -241,7 +243,6 @@ new file mode 100644
 +			}
 +			break;
 +		}
-+			break;
 +		if (points > FT3518_MAX_TOUCHES)
 +			break;
 +
