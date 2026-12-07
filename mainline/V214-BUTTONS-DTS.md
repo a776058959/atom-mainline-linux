@@ -30,10 +30,10 @@
   并要求 `reg`、IRQ、`kpd` 时钟、矩阵尺寸和 `linux,keymap`。
 - 本轮没有设置 `wakeup-source`，也没有改写 PMIC key 的唤醒策略；
   先分离“音量键能否注册/上报”和“按键是否改变 s2idle 唤醒”。
-- 尚未证明 MT6873 的真实 KPD 时钟/引脚在该正式 DTS 中可独立工作；
-  `clk26m` 是上游 MT8183 参考接法；厂商驱动可在没有 `kpd-clk`
-  属性时继续运行。必须以构建、probe、`/dev/input` 事件和 IRQ
-  计数分别验收。
+- V214 实机已证明该 KPD 节点在 `clk26m` 下可以注册、产生 IRQ
+  并上报三键；`/dev/input` 事件和 IRQ 计数均已验收。尚未做
+  引脚复用/长时间按键压力和按键 `wakeup-source` 的 suspend
+  唤醒验证。
 
 ## 验证状态
 
@@ -49,9 +49,19 @@
 实机日志已确认 `mt6779-keypad` 成功注册为 `input0`，
 `mtk-pmic-keys` 注册为 `input1`；脚本找到
 `/dev/input/event0` 与 `/dev/input/event1` 并完成 30 秒采集，
-随后通过 `sysrq b` 重启。当前日志中两路 IRQ 均为 0，且没有
-`source=... raw=...` 事件行，因此只证明 probe/节点绑定成功，
-尚未证明本轮实际按键上报；需要在采集窗口内各按一次三键。
+随后通过 `sysrq b` 重启。此前查看的本地 `console.txt` 是较早一次未按键
+采集的副本。重新从设备当前 `/sys/fs/pstore/console-ramoops-2` 读取到的
+本轮证据文件为：
+`D:\820Linux\dumps\v214-keypad-20261204\latest-pstore-20261205\console-ramoops-2.txt`。
+其中包含 `source=power`、`source=volume` 事件，IRQ 计数为
+`mtk-pmic-keys=1/1`、`mt6779-keypad=4`，并正常到达
+`log_complete=yes reboot=sysrq_b`。因此三键事件链已由 pstore 实际证实；
+旧副本中的“无事件”结论已更正。
+
+注意：内核诊断输出在 pstore/ramoops console（`console-ramoops-2`），
+不在 `expdb`。`expdb` 是独立的 MTK 日志分区，缺少
+`ATOM-KEYPAD-V214` 不能否定本轮测试；应以 pstore 中同时出现的
+init 标记、`source=power`/`source=volume` 事件和 IRQ 计数为准。
 
 ## 预期采集
 
