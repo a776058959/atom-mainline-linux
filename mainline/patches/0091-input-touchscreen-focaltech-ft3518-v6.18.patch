@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,409 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -198,8 +198,11 @@ new file mode 100644
 +	 * Level-triggered: the controller keeps INT asserted while frames
 +	 * are still buffered, so drain until a read comes back empty.
 +	 */
-+	for (round = 0; round < 8; round++) {
++	for (round = 0; round < 4; round++) {
 +		u32 active = 0;
++		u32 ids = 0;
++		bool valid = true;
++		u8 points;
 +		int i;
 +
 +		memset(buf, 0, sizeof(buf));
@@ -213,31 +216,43 @@ new file mode 100644
 +		 * frame is pending.  Reporting it as "all fingers up"
 +		 * churns tracking ids and makes the pointer jump.
 +		 */
-+		if (!(buf[FT3518_REG_TD_STATUS] & 0x0F))
++		points = buf[FT3518_REG_TD_STATUS] & 0x0F;
++		if (!points)
++			break;
++		if (points > FT3518_MAX_TOUCHES)
 +			break;
 +
 +		/*
-+		 * The firmware fills slots sequentially, so a touch id
-+		 * outside the supported range marks the end of valid data.
++		 * Only the first 'points' entries are valid.  Entries beyond
++		 * that can hold stale data whose id/event bytes look like a
++		 * real finger.  Reject a frame with duplicated or out-of-range
++		 * ids or coordinates instead of trusting it.
 +		 */
-+		for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
++		for (i = 0; i < points; i++) {
 +			int base = i * FT3518_ONE_TOUCH_LEN;
 +			u8 event = buf[base + 3] >> 6;
 +			u8 id = buf[base + 5] >> 4;
 +			u16 x = ((buf[base + 3] & 0x0F) << 8) | buf[base + 4];
 +			u16 y = ((buf[base + 5] & 0x0F) << 8) | buf[base + 6];
 +
-+			if (id >= FT3518_MAX_TOUCHES)
++			if (id >= FT3518_MAX_TOUCHES || (ids & BIT(id)) ||
++			    x >= ts->x_max || y >= ts->y_max) {
++				valid = false;
 +				break;
++			}
++			ids |= BIT(id);
 +			if (event == FT3518_TOUCH_EVENT_UP)
 +				continue;
 +
 +			input_mt_slot(ts->input, id);
-+			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
++						   true);
 +			input_report_abs(ts->input, ABS_MT_POSITION_X, x);
 +			input_report_abs(ts->input, ABS_MT_POSITION_Y, y);
 +			active |= BIT(id);
 +		}
++		if (!valid)
++			continue;
 +
 +		for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +			if (active & BIT(i))
@@ -252,7 +267,6 @@ new file mode 100644
 +		mod_delayed_work(system_wq, &ts->release_work,
 +				 msecs_to_jiffies(200));
 +	}
-+
 +	mutex_unlock(&ts->lock);
 +
 +	return IRQ_HANDLED;
