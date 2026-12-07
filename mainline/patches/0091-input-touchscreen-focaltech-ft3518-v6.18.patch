@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,442 @@
+@@ -0,0 +1,455 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -185,6 +185,11 @@ new file mode 100644
 +	return -ENODEV;
 +}
 +
++static irqreturn_t ft3518_irq_hard(int irq, void *data)
++{
++	return IRQ_WAKE_THREAD;
++}
++
 +static irqreturn_t ft3518_irq(int irq, void *data)
 +{
 +	struct ft3518_ts *ts = data;
@@ -224,8 +229,18 @@ new file mode 100644
 +		 * buffers frames, and a zero point counter only means no
 +		 * frame is pending.
 +		 */
-+		points = buf[FT3518_REG_TD_STATUS] & 0x0F;
-+		if (!points)
++		if (!points) {
++			/*
++			 * INT can be asserted a moment before the frame
++			 * becomes visible; retry briefly instead of
++			 * stranding it until the next edge.
++			 */
++			if (round < 2) {
++				usleep_range(1000, 2000);
++				continue;
++			}
++			break;
++		}
 +			break;
 +		if (points > FT3518_MAX_TOUCHES)
 +			break;
@@ -410,11 +425,9 @@ new file mode 100644
 +	irq_flags = irq_get_trigger_type(client->irq);
 +	if (irq_flags == IRQF_TRIGGER_NONE)
 +		irq_flags = IRQF_TRIGGER_FALLING;
-+	irq_flags |= IRQF_ONESHOT;
-+	ret = devm_request_threaded_irq(&client->dev, client->irq, NULL,
-+					ft3518_irq,
-+					irq_flags,
-+					client->name, ts);
++	ret = devm_request_threaded_irq(&client->dev, client->irq,
++					ft3518_irq_hard, ft3518_irq,
++					irq_flags, client->name, ts);
 +	if (ret) {
 +		dev_err(&client->dev, "failed to request irq %d: %d\n",
 +			client->irq, ret);
