@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,395 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -103,6 +103,7 @@ new file mode 100644
 +	struct gpio_desc *reset_gpio;
 +	struct regulator *avdd;
 +	struct mutex lock;	/* serializes register access */
++	struct delayed_work release_work;
 +	u32 x_max;
 +	u32 y_max;
 +};
@@ -188,56 +189,89 @@ new file mode 100644
 +{
 +	struct ft3518_ts *ts = data;
 +	u8 buf[FT3518_DATA_LEN];
-+	u32 active = 0;
++	int round;
 +	int ret;
-+	int i;
 +
 +	mutex_lock(&ts->lock);
-+	memset(buf, 0, sizeof(buf));
-+	ret = ft3518_i2c_read(ts, 0x00, buf, sizeof(buf));
-+	mutex_unlock(&ts->lock);
-+	if (ret)
-+		return IRQ_HANDLED;
 +
 +	/*
-+	 * The firmware fills slots sequentially, so a touch id outside the
-+	 * supported range marks the end of valid data. Iterate by id rather
-+	 * than trusting the point counter, which can be stale in an
-+	 * incomplete frame.
++	 * Level-triggered: the controller keeps INT asserted while frames
++	 * are still buffered, so drain until a read comes back empty.
 +	 */
-+	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
-+		int base = i * FT3518_ONE_TOUCH_LEN;
-+		u8 event = buf[base + 3] >> 6;
-+		u8 id = buf[base + 5] >> 4;
-+		u16 x = ((buf[base + 3] & 0x0F) << 8) | buf[base + 4];
-+		u16 y = ((buf[base + 5] & 0x0F) << 8) | buf[base + 6];
++	for (round = 0; round < 8; round++) {
++		u32 active = 0;
++		int i;
 +
-+		if (id >= FT3518_MAX_TOUCHES)
++		memset(buf, 0, sizeof(buf));
++		ret = ft3518_i2c_read(ts, 0x00, buf, sizeof(buf));
++		if (ret)
 +			break;
 +
-+		input_mt_slot(ts->input, id);
-+		if (event == FT3518_TOUCH_EVENT_DOWN ||
-+		    event == FT3518_TOUCH_EVENT_CONTACT) {
++		/*
++		 * An empty read is not a finger lift: the controller
++		 * buffers frames, and a zero point counter only means no
++		 * frame is pending.  Reporting it as "all fingers up"
++		 * churns tracking ids and makes the pointer jump.
++		 */
++		if (!(buf[FT3518_REG_TD_STATUS] & 0x0F))
++			break;
++
++		/*
++		 * The firmware fills slots sequentially, so a touch id
++		 * outside the supported range marks the end of valid data.
++		 */
++		for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
++			int base = i * FT3518_ONE_TOUCH_LEN;
++			u8 event = buf[base + 3] >> 6;
++			u8 id = buf[base + 5] >> 4;
++			u16 x = ((buf[base + 3] & 0x0F) << 8) | buf[base + 4];
++			u16 y = ((buf[base + 5] & 0x0F) << 8) | buf[base + 6];
++
++			if (id >= FT3518_MAX_TOUCHES)
++				break;
++			if (event == FT3518_TOUCH_EVENT_UP)
++				continue;
++
++			input_mt_slot(ts->input, id);
 +			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
 +			input_report_abs(ts->input, ABS_MT_POSITION_X, x);
 +			input_report_abs(ts->input, ABS_MT_POSITION_Y, y);
 +			active |= BIT(id);
-+		} else {
-+			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
 +		}
++
++		for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
++			if (active & BIT(i))
++				continue;
++			input_mt_slot(ts->input, i);
++			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
++						   false);
++		}
++
++		input_report_key(ts->input, BTN_TOUCH, active != 0);
++		input_sync(ts->input);
++		mod_delayed_work(system_wq, &ts->release_work,
++				 msecs_to_jiffies(200));
 +	}
 +
++	mutex_unlock(&ts->lock);
++
++	return IRQ_HANDLED;
++}
++
++static void ft3518_release_work(struct work_struct *work)
++{
++	struct ft3518_ts *ts = container_of(to_delayed_work(work),
++					    struct ft3518_ts, release_work);
++	int i;
++
++	mutex_lock(&ts->lock);
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
-+		if (active & BIT(i))
-+			continue;
 +		input_mt_slot(ts->input, i);
 +		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
 +	}
-+
-+	input_report_key(ts->input, BTN_TOUCH, active != 0);
++	input_report_key(ts->input, BTN_TOUCH, 0);
 +	input_sync(ts->input);
-+
-+	return IRQ_HANDLED;
++	mutex_unlock(&ts->lock);
 +}
 +
 +static int ft3518_probe(struct i2c_client *client)
@@ -324,6 +358,7 @@ new file mode 100644
 +		goto err_disable_regulator;
 +
 +	ts->input = input;
++	INIT_DELAYED_WORK(&ts->release_work, ft3518_release_work);
 +
 +	irq_flags = irq_get_trigger_type(client->irq);
 +	if (irq_flags == IRQF_TRIGGER_NONE)
@@ -354,6 +389,7 @@ new file mode 100644
 +	struct ft3518_ts *ts = i2c_get_clientdata(client);
 +
 +	disable_irq(client->irq);
++	cancel_delayed_work_sync(&ts->release_work);
 +	regulator_disable(ts->avdd);
 +}
 +
@@ -363,6 +399,7 @@ new file mode 100644
 +	int ret;
 +
 +	disable_irq(ts->client->irq);
++	cancel_delayed_work_sync(&ts->release_work);
 +	mutex_lock(&ts->lock);
 +	ret = ft3518_i2c_write(ts, FT3518_REG_POWER_MODE,
 +			       FT3518_POWER_MODE_SLEEP);
