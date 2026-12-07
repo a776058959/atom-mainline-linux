@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,409 @@
+@@ -0,0 +1,423 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -276,9 +276,23 @@ new file mode 100644
 +{
 +	struct ft3518_ts *ts = container_of(to_delayed_work(work),
 +					    struct ft3518_ts, release_work);
++	u8 status = 0;
 +	int i;
 +
 +	mutex_lock(&ts->lock);
++	/*
++	 * A finger held still stops producing frames.  Release the
++	 * slots only when the controller itself reports no point,
++	 * otherwise every quiet period looks like a lift and the next
++	 * frame turns into a new click.
++	 */
++	if (!ft3518_i2c_read(ts, FT3518_REG_TD_STATUS, &status, 1) &&
++	    (status & 0x0F)) {
++		mod_delayed_work(system_wq, &ts->release_work,
++				 msecs_to_jiffies(200));
++		mutex_unlock(&ts->lock);
++		return;
++	}
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +		input_mt_slot(ts->input, i);
 +		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
