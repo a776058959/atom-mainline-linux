@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,423 @@
+@@ -0,0 +1,442 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -188,6 +188,12 @@ new file mode 100644
 +static irqreturn_t ft3518_irq(int irq, void *data)
 +{
 +	struct ft3518_ts *ts = data;
++	struct {
++		u8 id;
++		u8 event;
++		u16 x;
++		u16 y;
++	} pts[FT3518_MAX_TOUCHES];
 +	u8 buf[FT3518_DATA_LEN];
 +	int round;
 +	int ret;
@@ -195,14 +201,17 @@ new file mode 100644
 +	mutex_lock(&ts->lock);
 +
 +	/*
-+	 * Level-triggered: the controller keeps INT asserted while frames
-+	 * are still buffered, so drain until a read comes back empty.
++	 * The controller buffers frames, so drain what is pending.  Parse
++	 * and validate the whole frame before touching the input device:
++	 * reporting inside the parse loop leaked half of a rejected frame
++	 * into the next sync and made the pointer jump on the first touch.
 +	 */
 +	for (round = 0; round < 4; round++) {
 +		u32 active = 0;
 +		u32 ids = 0;
 +		bool valid = true;
 +		u8 points;
++		u8 n = 0;
 +		int i;
 +
 +		memset(buf, 0, sizeof(buf));
@@ -213,8 +222,7 @@ new file mode 100644
 +		/*
 +		 * An empty read is not a finger lift: the controller
 +		 * buffers frames, and a zero point counter only means no
-+		 * frame is pending.  Reporting it as "all fingers up"
-+		 * churns tracking ids and makes the pointer jump.
++		 * frame is pending.
 +		 */
 +		points = buf[FT3518_REG_TD_STATUS] & 0x0F;
 +		if (!points)
@@ -223,10 +231,11 @@ new file mode 100644
 +			break;
 +
 +		/*
-+		 * Only the first 'points' entries are valid.  Entries beyond
-+		 * that can hold stale data whose id/event bytes look like a
-+		 * real finger.  Reject a frame with duplicated or out-of-range
-+		 * ids or coordinates instead of trusting it.
++		 * Only the first 'points' entries are valid.  Entries
++		 * beyond that can hold stale data whose id/event bytes
++		 * look like a real finger.  Reject the frame when an id is
++		 * duplicated or out of range, or a coordinate is out of
++		 * range.
 +		 */
 +		for (i = 0; i < points; i++) {
 +			int base = i * FT3518_ONE_TOUCH_LEN;
@@ -241,18 +250,28 @@ new file mode 100644
 +				break;
 +			}
 +			ids |= BIT(id);
-+			if (event == FT3518_TOUCH_EVENT_UP)
-+				continue;
-+
-+			input_mt_slot(ts->input, id);
-+			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
-+						   true);
-+			input_report_abs(ts->input, ABS_MT_POSITION_X, x);
-+			input_report_abs(ts->input, ABS_MT_POSITION_Y, y);
-+			active |= BIT(id);
++			pts[n].id = id;
++			pts[n].event = event;
++			pts[n].x = x;
++			pts[n].y = y;
++			n++;
 +		}
 +		if (!valid)
 +			continue;
++
++		for (i = 0; i < n; i++) {
++			if (pts[i].event == FT3518_TOUCH_EVENT_UP)
++				continue;
++
++			input_mt_slot(ts->input, pts[i].id);
++			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
++						   true);
++			input_report_abs(ts->input, ABS_MT_POSITION_X,
++					 pts[i].x);
++			input_report_abs(ts->input, ABS_MT_POSITION_Y,
++					 pts[i].y);
++			active |= BIT(pts[i].id);
++		}
 +
 +		for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +			if (active & BIT(i))
