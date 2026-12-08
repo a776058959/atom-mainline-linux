@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,586 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -80,6 +80,7 @@ new file mode 100644
 +#include <linux/property.h>
 +#include <linux/regulator/consumer.h>
 +#include <linux/slab.h>
++#include <linux/sysfs.h>
 +
 +#define FT3518_REG_TD_STATUS		0x02
 +#define FT3518_REG_CHIP_ID		0xA3
@@ -106,11 +107,21 @@ new file mode 100644
 +	struct mutex lock;	/* serializes register access */
 +	struct delayed_work release_work;
 +	struct pm_qos_request qos;
-+	/* diagnostics: last reported point */
-+	u16 diag_x;
-+	u16 diag_y;
-+	u8 diag_id;
-+	bool diag_valid;
++	/*
++	 * Runtime counters exposed through sysfs.  They are plain increments
++	 * in the IRQ path on purpose: printing from the interrupt thread at
++	 * report rate floods a 115200 serial console and stalls the box.
++	 */
++	u32 stat_frames;
++	u32 stat_jumps;
++	u32 stat_idchg;
++	u32 stat_rejects;
++	u32 stat_releases;
++	u16 last_x;
++	u16 last_y;
++	u8 last_id;
++	bool last_valid;
++	bool verbose;
 +	u32 last_active;
 +	u32 x_max;
 +	u32 y_max;
@@ -303,23 +314,35 @@ new file mode 100644
 +				continue;
 +
 +			/*
-+			 * Temporary diagnostics: log every point whose position
-+			 * moved more than 30 units since the previous report, plus
-+			 * every id change.  A finger held still must not move, so
-+			 * these lines show whether the jitter comes from the
-+			 * controller or from the slot bookkeeping.
++			 * Count how often the reported point moves between frames.
++			 * A held finger must not move, so stat_jumps and stat_idchg
++			 * separate "the controller reports a wandering position"
++			 * from "the slot bookkeeping invents points".  Counting is
++			 * free; printing is behind ts->verbose so an accidental
++			 * enable cannot flood the console.
 +			 */
-+			if (!ts->diag_valid || ts->diag_id != pts[i].id ||
-+			    abs((int)pts[i].x - (int)ts->diag_x) > 30 ||
-+			    abs((int)pts[i].y - (int)ts->diag_y) > 30)
-+				dev_info(&ts->client->dev,
-+					 "ft3518: id=%u ev=%u x=%u y=%u (prev %u,%u id=%u)\n",
-+					 pts[i].id, pts[i].event, pts[i].x, pts[i].y,
-+					 ts->diag_x, ts->diag_y, ts->diag_id);
-+			ts->diag_x = pts[i].x;
-+			ts->diag_y = pts[i].y;
-+			ts->diag_id = pts[i].id;
-+			ts->diag_valid = true;
++			if (ts->last_valid) {
++				if (abs((int)pts[i].x - (int)ts->last_x) > 30 ||
++				    abs((int)pts[i].y - (int)ts->last_y) > 30) {
++					ts->stat_jumps++;
++					if (ts->verbose)
++						dev_info(&ts->client->dev,
++							 "ft3518: jump id=%u x=%u y=%u (prev %u,%u)\n",
++							 pts[i].id, pts[i].x, pts[i].y,
++							 ts->last_x, ts->last_y);
++				}
++				if (pts[i].id != ts->last_id) {
++					ts->stat_idchg++;
++					if (ts->verbose)
++						dev_info(&ts->client->dev,
++							 "ft3518: idchg %u -> %u\n",
++							 ts->last_id, pts[i].id);
++				}
++			}
++			ts->last_x = pts[i].x;
++			ts->last_y = pts[i].y;
++			ts->last_id = pts[i].id;
++			ts->last_valid = true;
 +
 +			input_mt_slot(ts->input, pts[i].id);
 +			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
@@ -384,9 +407,11 @@ new file mode 100644
 +	}
 +	/* Finger is up: stop holding the CPU out of deep idle. */
 +	cpu_latency_qos_update_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
-+	ts->diag_valid = false;
++	ts->stat_releases++;
++	ts->last_valid = false;
 +	ts->last_active = 0;
-+	dev_info_ratelimited(&ts->client->dev, "ft3518: release slots\n");
++	if (ts->verbose)
++		dev_info(&ts->client->dev, "ft3518: release slots\n");
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +		input_mt_slot(ts->input, i);
 +		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
@@ -396,6 +421,35 @@ new file mode 100644
 +	input_sync(ts->input);
 +	mutex_unlock(&ts->lock);
 +}
++
++/*
++ * Runtime statistics, read once with cat(1) instead of printing from the
++ * interrupt thread.  Verbosity is opt-in through the verbose attribute.
++ */
++static ssize_t stats_show(struct device *dev,
++			  struct device_attribute *attr, char *buf)
++{
++	struct ft3518_ts *ts = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf,
++			  "frames=%u rejects=%u jumps=%u idchg=%u releases=%u verbose=%u\n",
++			  ts->stat_frames, ts->stat_rejects, ts->stat_jumps,
++			  ts->stat_idchg, ts->stat_releases, ts->verbose);
++}
++
++static ssize_t stats_store(struct device *dev, struct device_attribute *attr,
++			   const char *buf, size_t count)
++{
++	struct ft3518_ts *ts = dev_get_drvdata(dev);
++	unsigned int val;
++
++	if (kstrtouint(buf, 0, &val))
++		return -EINVAL;
++
++	ts->verbose = val != 0;
++	return count;
++}
++static DEVICE_ATTR_RW(stats);
 +
 +static int ft3518_probe(struct i2c_client *client)
 +{
@@ -492,6 +546,8 @@ new file mode 100644
 +	ts->input = input;
 +	cpu_latency_qos_add_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
 +
++	device_create_file(&client->dev, &dev_attr_stats);
++
 +	INIT_DELAYED_WORK(&ts->release_work, ft3518_release_work);
 +
 +	irq_flags = irq_get_trigger_type(client->irq);
@@ -522,6 +578,7 @@ new file mode 100644
 +
 +	disable_irq(client->irq);
 +	cancel_delayed_work_sync(&ts->release_work);
++	device_remove_file(&client->dev, &dev_attr_stats);
 +	cpu_latency_qos_remove_request(&ts->qos);
 +	regulator_disable(ts->avdd);
 +}
