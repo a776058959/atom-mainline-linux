@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,462 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -272,8 +272,12 @@ new file mode 100644
 +			pts[n].y = y;
 +			n++;
 +		}
-+		if (!valid)
++		if (!valid) {
++			dev_info_ratelimited(&ts->client->dev,
++					    "ft3518: reject frame points=%u\n",
++					    points);
 +			continue;
++		}
 +
 +		for (i = 0; i < n; i++) {
 +			if (pts[i].event == FT3518_TOUCH_EVENT_UP)
@@ -312,22 +316,24 @@ new file mode 100644
 +	struct ft3518_ts *ts = container_of(to_delayed_work(work),
 +					    struct ft3518_ts, release_work);
 +	u8 status = 0;
++	int ret;
 +	int i;
 +
 +	mutex_lock(&ts->lock);
 +	/*
 +	 * A finger held still stops producing frames.  Release the
-+	 * slots only when the controller itself reports no point,
-+	 * otherwise every quiet period looks like a lift and the next
-+	 * frame turns into a new click.
++	 * slots only when a successful read reports no point: an I2C
++	 * error proves nothing, and treating it as a lift released the
++	 * slots under a held finger so the next frame became a tap.
 +	 */
-+	if (!ft3518_i2c_read(ts, FT3518_REG_TD_STATUS, &status, 1) &&
-+	    (status & 0x0F)) {
++	ret = ft3518_i2c_read(ts, FT3518_REG_TD_STATUS, &status, 1);
++	if (ret || (status & 0x0F)) {
 +		mod_delayed_work(system_wq, &ts->release_work,
 +				 msecs_to_jiffies(200));
 +		mutex_unlock(&ts->lock);
 +		return;
 +	}
++	dev_info_ratelimited(&ts->client->dev, "ft3518: release slots\n");
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +		input_mt_slot(ts->input, i);
 +		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
