@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,622 @@
+@@ -0,0 +1,628 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -301,6 +301,12 @@ new file mode 100644
 +			u8 id = buf[base + 5] >> 4;
 +			u16 x = ((buf[base + 3] & 0x0F) << 8) | buf[base + 4];
 +			u16 y = ((buf[base + 5] & 0x0F) << 8) | buf[base + 6];
++
++			if (ts->verbose)
++				dev_info(&ts->client->dev,
++					 "RAW i=%d b3=%02x b4=%02x b5=%02x b6=%02x ev=%u id=%u x=%u y=%u p=%u\n",
++					 i, buf[base + 3], buf[base + 4], buf[base + 5],
++					 buf[base + 6], event, id, x, y, points);
 +
 +			/*
 +			 * The point counter says how many entries the frame has,
