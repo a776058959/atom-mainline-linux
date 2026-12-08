@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,607 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -81,6 +81,7 @@ new file mode 100644
 +#include <linux/regulator/consumer.h>
 +#include <linux/slab.h>
 +#include <linux/sysfs.h>
++#include <linux/input/touchscreen.h>
 +
 +#define FT3518_REG_TD_STATUS		0x02
 +#define FT3518_REG_CHIP_ID		0xA3
@@ -107,6 +108,7 @@ new file mode 100644
 +	struct mutex lock;	/* serializes register access */
 +	struct delayed_work release_work;
 +	struct pm_qos_request qos;
++	struct touchscreen_properties prop;
 +	/*
 +	 * Runtime counters exposed through sysfs.  They are plain increments
 +	 * in the IRQ path on purpose: printing from the interrupt thread at
@@ -243,7 +245,7 @@ new file mode 100644
 +	 * reporting inside the parse loop leaked half of a rejected frame
 +	 * into the next sync and made the pointer jump on the first touch.
 +	 */
-+	for (round = 0; round < 4; round++) {
++	for (round = 0; round < 1; round++) {
 +		u32 active = 0;
 +		u32 gone;
 +		u32 ids = 0;
@@ -360,10 +362,15 @@ new file mode 100644
 +			input_mt_slot(ts->input, pts[i].id);
 +			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
 +						   true);
-+			input_report_abs(ts->input, ABS_MT_POSITION_X,
-+					 pts[i].x);
-+			input_report_abs(ts->input, ABS_MT_POSITION_Y,
-+					 pts[i].y);
++			/*
++			 * Report through the touchscreen helpers so the DT
++			 * orientation properties (inverted / swapped axes) and
++			 * the axis ranges parsed from the device tree are
++			 * applied.  Writing ABS_MT_POSITION_* directly bypassed
++			 * them, which is what made a drag run backwards.
++			 */
++			touchscreen_report_pos(ts->input, &ts->prop,
++					       pts[i].x, pts[i].y, true);
 +			active |= BIT(pts[i].id);
 +		}
 +
@@ -535,6 +542,9 @@ new file mode 100644
 +	input_set_abs_params(input, ABS_MT_POSITION_X, 0, ts->x_max - 1, 0, 0);
 +	input_set_abs_params(input, ABS_MT_POSITION_Y, 0, ts->y_max - 1, 0, 0);
 +	input_set_abs_params(input, ABS_MT_TOUCH_MAJOR, 0, 255, 0, 0);
++
++	/* Pick up touchscreen-min-x/max-x/swap/inverted from the DT. */
++	touchscreen_parse_properties(input, true, &ts->prop);
 +
 +	ret = input_mt_init_slots(input, FT3518_MAX_TOUCHES, INPUT_MT_DIRECT);
 +	if (ret)
