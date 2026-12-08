@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,586 @@
+@@ -0,0 +1,588 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -302,10 +302,12 @@ new file mode 100644
 +			pts[n].y = y;
 +			n++;
 +		}
++		ts->stat_frames++;
 +		if (!valid) {
-+			dev_info_ratelimited(&ts->client->dev,
-+					    "ft3518: reject frame points=%u\n",
-+					    points);
++			ts->stat_rejects++;
++			if (ts->verbose)
++				dev_info(&ts->client->dev,
++					 "ft3518: reject frame points=%u\n", points);
 +			continue;
 +		}
 +
