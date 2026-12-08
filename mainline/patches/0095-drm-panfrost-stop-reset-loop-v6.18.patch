@@ -1,0 +1,33 @@
+diff --git a/drivers/gpu/drm/panfrost/panfrost_job.c b/drivers/gpu/drm/panfrost/panfrost_job.c
+index 82acabb..5fa1813 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_job.c
++++ b/drivers/gpu/drm/panfrost/panfrost_job.c
+@@ -709,15 +709,20 @@ panfrost_reset(struct panfrost_device *pfdev,
+ 	spin_unlock(&pfdev->js->job_lock);
+ 
+ 	/* Proceed with reset now. */
+-	panfrost_device_reset(pfdev);
+-
+-	/* panfrost_device_reset() unmasks job interrupts, but we want to
+-	 * keep them masked a bit longer.
++	/*
++	 * A reset that could not complete leaves AS_ACTIVE set.  Clearing
++	 * reset.pending and resubmitting the queued jobs in that state just
++	 * walks straight back into the stuck address space, which is what
++	 * turned one fault into a 109 ms loop.  Give up on this reset and
++	 * leave the pending bit set so a later reset retries instead of
++	 * spinning here.
+ 	 */
+-	job_write(pfdev, JOB_INT_MASK, 0);
+-
+-	/* GPU has been reset, we can clear the reset pending bit. */
+-	atomic_set(&pfdev->reset.pending, 0);
++	ret = panfrost_device_reset(pfdev);
++	if (ret) {
++		dev_err(pfdev->dev, "reset failed (%d), leaving reset pending\n", ret);
++		dma_fence_end_signalling(cookie);
++		return;
++	}
+ 
+ 	/* Now resubmit jobs that were previously queued but didn't have a
+ 	 * chance to finish.
