@@ -1266,6 +1266,8 @@
 		regulators {
 			mt6315_6_vbuck1: vbuck1 {
 				regulator-name = "Vproc1";
+				regulator-always-on;
+				regulator-boot-on;
 				regulator-min-microvolt = <300000>;
 				regulator-max-microvolt = <1193750>;
 				regulator-enable-ramp-delay = <256>;
@@ -1273,6 +1275,8 @@
 
 			mt6315_6_vbuck3: vbuck3 {
 				regulator-name = "Vproc2";
+				regulator-always-on;
+				regulator-boot-on;
 				regulator-min-microvolt = <300000>;
 				regulator-max-microvolt = <1193750>;
 				regulator-enable-ramp-delay = <256>;
