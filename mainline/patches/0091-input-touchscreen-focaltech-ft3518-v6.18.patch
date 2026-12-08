@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,491 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -76,6 +76,7 @@ new file mode 100644
 +#include <linux/module.h>
 +#include <linux/mutex.h>
 +#include <linux/pm.h>
++#include <linux/pm_qos.h>
 +#include <linux/property.h>
 +#include <linux/regulator/consumer.h>
 +#include <linux/slab.h>
@@ -104,6 +105,7 @@ new file mode 100644
 +	struct regulator *avdd;
 +	struct mutex lock;	/* serializes register access */
 +	struct delayed_work release_work;
++	struct pm_qos_request qos;
 +	u32 x_max;
 +	u32 y_max;
 +};
@@ -202,6 +204,16 @@ new file mode 100644
 +	u8 buf[FT3518_DATA_LEN];
 +	int round;
 +	int ret;
++
++	/*
++	 * The controller latches INT low until the frame is read out, and it
++	 * only raises the next edge after that.  If the threaded handler is
++	 * scheduled late the read is late too, INT stays asserted, and the
++	 * controller merges the frames it produced meanwhile -- which is why
++	 * the measured rate sat around 18 IRQ/s against the vendor 128/s.
++	 * Cap the CPU wakeup latency while a finger is down.
++	 */
++	cpu_latency_qos_update_request(&ts->qos, 500);
 +
 +	mutex_lock(&ts->lock);
 +
@@ -334,6 +346,8 @@ new file mode 100644
 +		mutex_unlock(&ts->lock);
 +		return;
 +	}
++	/* Finger is up: stop holding the CPU out of deep idle. */
++	cpu_latency_qos_update_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
 +	dev_info_ratelimited(&ts->client->dev, "ft3518: release slots\n");
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +		input_mt_slot(ts->input, i);
@@ -438,6 +452,8 @@ new file mode 100644
 +		goto err_disable_regulator;
 +
 +	ts->input = input;
++	cpu_latency_qos_add_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
++
 +	INIT_DELAYED_WORK(&ts->release_work, ft3518_release_work);
 +
 +	irq_flags = irq_get_trigger_type(client->irq);
@@ -468,6 +484,7 @@ new file mode 100644
 +
 +	disable_irq(client->irq);
 +	cancel_delayed_work_sync(&ts->release_work);
++	cpu_latency_qos_remove_request(&ts->qos);
 +	regulator_disable(ts->avdd);
 +}
 +
@@ -478,6 +495,7 @@ new file mode 100644
 +
 +	disable_irq(ts->client->irq);
 +	cancel_delayed_work_sync(&ts->release_work);
++	cpu_latency_qos_update_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
 +	mutex_lock(&ts->lock);
 +	ret = ft3518_i2c_write(ts, FT3518_REG_POWER_MODE,
 +			       FT3518_POWER_MODE_SLEEP);
