@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,607 @@
+@@ -0,0 +1,622 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -99,6 +99,7 @@ new file mode 100644
 +#define FT3518_TOUCH_EVENT_DOWN		0
 +#define FT3518_TOUCH_EVENT_UP		1
 +#define FT3518_TOUCH_EVENT_CONTACT	2
++#define FT3518_TOUCH_EVENT_RESERVED	3
 +
 +struct ft3518_ts {
 +	struct i2c_client *client;
@@ -301,7 +302,21 @@ new file mode 100644
 +			u16 x = ((buf[base + 3] & 0x0F) << 8) | buf[base + 4];
 +			u16 y = ((buf[base + 5] & 0x0F) << 8) | buf[base + 6];
 +
-+			if (id >= FT3518_MAX_TOUCHES || (ids & BIT(id)) ||
++			/*
++			 * The point counter says how many entries the frame has,
++			 * but not all of them are contacts: an entry is only a
++			 * finger when its event code says down or contact.  The
++			 * vendor driver drops reserved (3) entries and skips ids
++			 * it has already seen instead of rejecting the frame.
++			 * Without this a single finger produced two point
++			 * frames, and the compositor read them as a two finger
++			 * gesture -- which is why a drag scrolled backwards.
++			 */
++			if (event == FT3518_TOUCH_EVENT_RESERVED)
++				continue;
++			if (ids & BIT(id))
++				continue;
++			if (id >= FT3518_MAX_TOUCHES ||
 +			    x >= ts->x_max || y >= ts->y_max) {
 +				valid = false;
 +				break;
