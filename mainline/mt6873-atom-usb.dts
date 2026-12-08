@@ -1104,6 +1104,36 @@
 	#address-cells = <2>;
 	#size-cells = <0>;
 
+	/*
+	 * MT6315 exposes two SPMI instances.  Address 7 is Vgpu; address 6
+	 * carries the two CPU rails the vendor DT names proc1 and proc2.
+	 * The stock kernel drives them from its private "mediatek,mt-cpufreq"
+	 * driver, which is not in mainline.  Describe the rails so a mainline
+	 * consumer (cpufreq-dt with an OPP table, or a ported driver) can
+	 * reference them; nothing enables them until that consumer exists,
+	 * which is how Vgpu is already described.
+	 */
+	mt6315_6: pmic@6 {
+		compatible = "mediatek,mt6315-regulator";
+		reg = <0x6 SPMI_USID>;
+
+		regulators {
+			mt6315_6_vbuck1: vbuck1 {
+				regulator-name = "Vproc1";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+
+			mt6315_6_vbuck3: vbuck3 {
+				regulator-name = "Vproc2";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+			};
+		};
+	};
+
 	mt6315_7: pmic@7 {
 		compatible = "mediatek,mt6315-regulator";
 		reg = <0x7 SPMI_USID>;
