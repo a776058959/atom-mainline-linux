@@ -6,7 +6,7 @@ index 320ef82..cb043ae 100644
  {
  	struct private_data *priv = policy->driver_data;
  	unsigned long freq = policy->freq_table[index].frequency;
-+	pr_info("cpufreq-dt: set_target cpu%d freq=%u\n", policy->cpu, freq);
++	pr_info("cpufreq-dt: set_target cpu%d freq=%lu\n", policy->cpu, freq);
  
 -	return dev_pm_opp_set_rate(priv->cpu_dev, freq * 1000);
 +	{
