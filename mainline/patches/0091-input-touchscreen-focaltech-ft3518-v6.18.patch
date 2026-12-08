@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,516 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -106,6 +106,11 @@ new file mode 100644
 +	struct mutex lock;	/* serializes register access */
 +	struct delayed_work release_work;
 +	struct pm_qos_request qos;
++	/* diagnostics: last reported point */
++	u16 diag_x;
++	u16 diag_y;
++	u8 diag_id;
++	bool diag_valid;
 +	u32 x_max;
 +	u32 y_max;
 +};
@@ -295,6 +300,25 @@ new file mode 100644
 +			if (pts[i].event == FT3518_TOUCH_EVENT_UP)
 +				continue;
 +
++			/*
++			 * Temporary diagnostics: log every point whose position
++			 * moved more than 30 units since the previous report, plus
++			 * every id change.  A finger held still must not move, so
++			 * these lines show whether the jitter comes from the
++			 * controller or from the slot bookkeeping.
++			 */
++			if (!ts->diag_valid || ts->diag_id != pts[i].id ||
++			    abs((int)pts[i].x - (int)ts->diag_x) > 30 ||
++			    abs((int)pts[i].y - (int)ts->diag_y) > 30)
++				dev_info(&ts->client->dev,
++					 "ft3518: id=%u ev=%u x=%u y=%u (prev %u,%u id=%u)\n",
++					 pts[i].id, pts[i].event, pts[i].x, pts[i].y,
++					 ts->diag_x, ts->diag_y, ts->diag_id);
++			ts->diag_x = pts[i].x;
++			ts->diag_y = pts[i].y;
++			ts->diag_id = pts[i].id;
++			ts->diag_valid = true;
++
 +			input_mt_slot(ts->input, pts[i].id);
 +			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
 +						   true);
@@ -348,6 +372,7 @@ new file mode 100644
 +	}
 +	/* Finger is up: stop holding the CPU out of deep idle. */
 +	cpu_latency_qos_update_request(&ts->qos, PM_QOS_DEFAULT_VALUE);
++	ts->diag_valid = false;
 +	dev_info_ratelimited(&ts->client->dev, "ft3518: release slots\n");
 +	for (i = 0; i < FT3518_MAX_TOUCHES; i++) {
 +		input_mt_slot(ts->input, i);
