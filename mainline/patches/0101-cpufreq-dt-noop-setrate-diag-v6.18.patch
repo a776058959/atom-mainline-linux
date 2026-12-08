@@ -1,0 +1,16 @@
+diff --git a/drivers/cpufreq/cpufreq-dt.c b/drivers/cpufreq/cpufreq-dt.c
+index 9834433..0cfca78 100644
+--- a/drivers/cpufreq/cpufreq-dt.c
++++ b/drivers/cpufreq/cpufreq-dt.c
+@@ -59,7 +59,10 @@ static int set_target(struct cpufreq_policy *policy, unsigned int index)
+ 	struct private_data *priv = policy->driver_data;
+ 	unsigned long freq = policy->freq_table[index].frequency;
+ 
+-	return dev_pm_opp_set_rate(priv->cpu_dev, freq * 1000);
++	(void)priv;
++	/* DIAG: skip DVFS */
++	pr_info("cpufreq-dt: set_target cpu%d NOOP (want %lu kHz)\n", policy->cpu, freq);
++	return 0;
+ }
+ 
+ /*
