@@ -53,7 +53,7 @@ diff --git a/drivers/input/touchscreen/focaltech_ft3518.c b/drivers/input/touchs
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/touchscreen/focaltech_ft3518.c
-@@ -0,0 +1,585 @@
+@@ -0,0 +1,597 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FocalTech FT3518 capacitive touchscreen driver.
@@ -117,6 +117,9 @@ new file mode 100644
 +	u32 stat_idchg;
 +	u32 stat_rejects;
 +	u32 stat_releases;
++	u32 stat_p1;
++	u32 stat_p2;
++	u32 stat_p3p;
 +	u16 last_x;
 +	u16 last_y;
 +	u8 last_id;
@@ -255,6 +258,12 @@ new file mode 100644
 +			break;
 +
 +		points = buf[FT3518_REG_TD_STATUS] & 0x0F;
++		if (points == 1)
++			ts->stat_p1++;
++		else if (points == 2)
++			ts->stat_p2++;
++		else if (points > 2)
++			ts->stat_p3p++;
 +
 +		/*
 +		 * An empty read is not a finger lift: the controller
@@ -341,10 +350,12 @@ new file mode 100644
 +							 ts->last_id, pts[i].id);
 +				}
 +			}
-+			ts->last_x = pts[i].x;
-+			ts->last_y = pts[i].y;
-+			ts->last_id = pts[i].id;
-+			ts->last_valid = true;
++			if (i == 0) {
++				ts->last_x = pts[i].x;
++				ts->last_y = pts[i].y;
++				ts->last_id = pts[i].id;
++				ts->last_valid = true;
++			}
 +
 +			input_mt_slot(ts->input, pts[i].id);
 +			input_mt_report_slot_state(ts->input, MT_TOOL_FINGER,
@@ -432,9 +443,10 @@ new file mode 100644
 +	struct ft3518_ts *ts = dev_get_drvdata(dev);
 +
 +	return sysfs_emit(buf,
-+			  "frames=%u rejects=%u jumps=%u idchg=%u releases=%u verbose=%u\n",
++			  "frames=%u rejects=%u jumps=%u idchg=%u releases=%u p1=%u p2=%u p3p=%u verbose=%u\n",
 +			  ts->stat_frames, ts->stat_rejects, ts->stat_jumps,
-+			  ts->stat_idchg, ts->stat_releases, ts->verbose);
++			  ts->stat_idchg, ts->stat_releases, ts->stat_p1,
++			  ts->stat_p2, ts->stat_p3p, ts->verbose);
 +}
 +
 +static ssize_t stats_store(struct device *dev, struct device_attribute *attr,
