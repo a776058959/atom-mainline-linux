@@ -122,6 +122,61 @@
 	};
 
 	/*
+	 * CPU DVFS operating points from the vendor L/B/CCI tables at
+	 * dvfsp@0011bc00. Voltage = code * 6250 uV (mt6315 linear range).
+	 * Codes 38-47 produce voltages below the 300000 uV regulator minimum,
+	 * so the four lowest A55/A76 points are clamped to 300000 uV.
+	 *
+	 * cluster0_opp: Little (Cortex-A55, cpu0-3), Vproc1/vbuck1.
+	 * cluster1_opp: Big (Cortex-A76, cpu4-7), Vproc2/vbuck3.
+	 * Rail mapping follows the observed boot voltage (Vproc1=600000 uV at
+	 * the A55 2000 MHz point) and must be confirmed on hardware.
+	 */
+	cluster0_opp: opp-table-cluster0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-2000000000 { opp-hz = /bits/ 64 <2000000000>; opp-microvolt = <600000>; };
+		opp-1933000000 { opp-hz = /bits/ 64 <1933000000>; opp-microvolt = <575000>; };
+		opp-1866000000 { opp-hz = /bits/ 64 <1866000000>; opp-microvolt = <550000>; };
+		opp-1800000000 { opp-hz = /bits/ 64 <1800000000>; opp-microvolt = <518750>; };
+		opp-1733000000 { opp-hz = /bits/ 64 <1733000000>; opp-microvolt = <500000>; };
+		opp-1666000000 { opp-hz = /bits/ 64 <1666000000>; opp-microvolt = <468750>; };
+		opp-1548000000 { opp-hz = /bits/ 64 <1548000000>; opp-microvolt = <443750>; };
+		opp-1475000000 { opp-hz = /bits/ 64 <1475000000>; opp-microvolt = <412500>; };
+		opp-1375000000 { opp-hz = /bits/ 64 <1375000000>; opp-microvolt = <400000>; };
+		opp-1275000000 { opp-hz = /bits/ 64 <1275000000>; opp-microvolt = <362500>; };
+		opp-1175000000 { opp-hz = /bits/ 64 <1175000000>; opp-microvolt = <337500>; };
+		opp-1075000000 { opp-hz = /bits/ 64 <1075000000>; opp-microvolt = <306250>; };
+		opp-999000000  { opp-hz = /bits/ 64 < 999000000>; opp-microvolt = <300000>; };
+		opp-925000000  { opp-hz = /bits/ 64 < 925000000>; opp-microvolt = <300000>; };
+		opp-850000000  { opp-hz = /bits/ 64 < 850000000>; opp-microvolt = <300000>; };
+		opp-774000000  { opp-hz = /bits/ 64 < 774000000>; opp-microvolt = <300000>; };
+	};
+
+	cluster1_opp: opp-table-cluster1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-2200000000 { opp-hz = /bits/ 64 <2200000000>; opp-microvolt = <625000>; };
+		opp-2133000000 { opp-hz = /bits/ 64 <2133000000>; opp-microvolt = <600000>; };
+		opp-2066000000 { opp-hz = /bits/ 64 <2066000000>; opp-microvolt = <575000>; };
+		opp-2000000000 { opp-hz = /bits/ 64 <2000000000>; opp-microvolt = <550000>; };
+		opp-1933000000 { opp-hz = /bits/ 64 <1933000000>; opp-microvolt = <525000>; };
+		opp-1866000000 { opp-hz = /bits/ 64 <1866000000>; opp-microvolt = <500000>; };
+		opp-1800000000 { opp-hz = /bits/ 64 <1800000000>; opp-microvolt = <468750>; };
+		opp-1651000000 { opp-hz = /bits/ 64 <1651000000>; opp-microvolt = <437500>; };
+		opp-1503000000 { opp-hz = /bits/ 64 <1503000000>; opp-microvolt = <400000>; };
+		opp-1414000000 { opp-hz = /bits/ 64 <1414000000>; opp-microvolt = <381250>; };
+		opp-1295000000 { opp-hz = /bits/ 64 <1295000000>; opp-microvolt = <356250>; };
+		opp-1176000000 { opp-hz = /bits/ 64 <1176000000>; opp-microvolt = <331250>; };
+		opp-1087000000 { opp-hz = /bits/ 64 <1087000000>; opp-microvolt = <306250>; };
+		opp-998000000  { opp-hz = /bits/ 64 < 998000000>; opp-microvolt = <300000>; };
+		opp-909000000  { opp-hz = /bits/ 64 < 909000000>; opp-microvolt = <300000>; };
+		opp-850000000  { opp-hz = /bits/ 64 < 850000000>; opp-microvolt = <300000>; };
+	};
+
+	/*
 	 * MT6875T segment 3 / segment table 1 values read from the vendor
 	 * /proc/gpufreq/gpufreq_opp_dump. V100 proved that all eight rates
 	 * propagate through the mainline MFGPLL chain; this table now adds the
@@ -624,6 +679,16 @@
 };
 
 /*
+ * The MT6873 mcusys window is at 0x0c53a000+0x1000 (same layout as MT6877).
+ * Its three muxes select the ARM PLLs and CCI PLL for the CPU clusters.
+ */
+mcusys: clock-controller@c53a000 {
+	compatible = "mediatek,mt6873-mcusys";
+	reg = <0 0x0c53a000 0 0x1000>;
+	#clock-cells = <1>;
+};
+
+/*
  * Expose only the MT6873 MMSYS clock provider in this stage. mtk-mmsys
  * registers clk-mt6873-mm, while every inherited display consumer remains
  * disabled and no DISP power-domain transition is requested.
@@ -1084,6 +1149,69 @@
 		power-supplies = <&mt6360_charger>;
 		iio-values-are-micro;
 	};
+};
+
+/*
+ * Attach the inherited MT8192 CPU nodes to the MT6873 MCU muxes and the
+ * reviewed DVFS tables. clk26m is the intermediate parent used while the
+ * ARM PLL relocks. cpu0-3 are Cortex-A55 on Vproc1 (vbuck1); cpu4-7 are
+ * Cortex-A76 on Vproc2 (vbuck3). The rail mapping is inferred from the
+ * observed boot voltage and must be confirmed on hardware.
+ */
+&cpu0 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	cpu-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu1 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	cpu-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu2 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	cpu-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu3 {
+	clocks = <&mcusys 0>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster0_opp>;
+	cpu-supply = <&mt6315_6_vbuck1>;
+};
+
+&cpu4 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	cpu-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu5 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	cpu-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu6 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	cpu-supply = <&mt6315_6_vbuck3>;
+};
+
+&cpu7 {
+	clocks = <&mcusys 1>, <&clk26m>;
+	clock-names = "cpu", "intermediate";
+	operating-points-v2 = <&cluster1_opp>;
+	cpu-supply = <&mt6315_6_vbuck3>;
 };
 
 /*
