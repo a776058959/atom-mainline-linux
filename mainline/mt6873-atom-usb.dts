@@ -1092,6 +1092,23 @@
  * The vendor clock state selects clk26m for spmi_mst_sel, so pin that
  * verified 26 MHz parent explicitly and describe the PMIC/SPMI inputs here.
  */
+/*
+ * mt8192.dtsi (which this board DTS bases on) declares
+ * performance-controller@11bc10 with compatible "mediatek,cpufreq-hw"
+ * and two register windows, 0x11bc10+0x120 and 0x11bd30+0x120.
+ * Those windows sit inside the MT6873 DVFS CSRAM at 0x11bc00+0x1400,
+ * which is the table and mailbox area the CPUSYS firmware reads.
+ * With the hardware cpufreq driver built in it matched that inherited
+ * node, took the first window, failed to claim the second, and then
+ * raised CPU frequency without the matching voltage step: the panel
+ * went garbled and the board reset.  This SoC has no such controller;
+ * turn the inherited node off until a driver that understands the real
+ * register layout is written.
+ */
+&performance {
+	status = "disabled";
+};
+
 &spmi {
 	clocks = <&infracfg ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_AP>,
 		 <&infracfg ATOM_MT6873_CLK_INFRA_AO_PMIC_CG_TMR>,
