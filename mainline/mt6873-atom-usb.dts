@@ -177,6 +177,17 @@
 	};
 
 	/*
+	 * The MT6873 mcusys window is at 0x0c53a000+0x1000, the same
+	 * layout MT6877 uses.  Its three muxes pick the ARM PLLs and the
+	 * CCI PLL that drive the CPU clusters.
+	 */
+	mcusys: clock-controller@c53a000 {
+		compatible = "mediatek,mt6873-mcusys";
+		reg = <0 0x0c53a000 0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	/*
 	 * MT6875T segment 3 / segment table 1 values read from the vendor
 	 * /proc/gpufreq/gpufreq_opp_dump. V100 proved that all eight rates
 	 * propagate through the mainline MFGPLL chain; this table now adds the
@@ -676,16 +687,6 @@
 
 &apmixedsys {
 	compatible = "mediatek,mt6873-apmixedsys", "syscon";
-};
-
-/*
- * The MT6873 mcusys window is at 0x0c53a000+0x1000 (same layout as MT6877).
- * Its three muxes select the ARM PLLs and CCI PLL for the CPU clusters.
- */
-mcusys: clock-controller@c53a000 {
-	compatible = "mediatek,mt6873-mcusys";
-	reg = <0 0x0c53a000 0 0x1000>;
-	#clock-cells = <1>;
 };
 
 /*
