@@ -1,0 +1,43 @@
+diff --git a/drivers/cpufreq/cpufreq-dt.c b/drivers/cpufreq/cpufreq-dt.c
+index 320ef82..cb043ae 100644
+--- a/drivers/cpufreq/cpufreq-dt.c
++++ b/drivers/cpufreq/cpufreq-dt.c
+@@ -58,8 +58,13 @@ static int set_target(struct cpufreq_policy *policy, unsigned int index)
+ {
+ 	struct private_data *priv = policy->driver_data;
+ 	unsigned long freq = policy->freq_table[index].frequency;
++	pr_info("cpufreq-dt: set_target cpu%d freq=%u\n", policy->cpu, freq);
+ 
+-	return dev_pm_opp_set_rate(priv->cpu_dev, freq * 1000);
++	{
++		int _r = dev_pm_opp_set_rate(priv->cpu_dev, freq * 1000);
++		pr_info("cpufreq-dt: set_target cpu%d ret=%d\n", policy->cpu, _r);
++		return _r;
++	}
+ }
+ 
+ /*
+@@ -87,6 +92,7 @@ static const char *find_supply_name(struct device *dev)
+ }
+ 
+ static int cpufreq_init(struct cpufreq_policy *policy)
+ {
++	pr_info("cpufreq-dt: init cpu%d enter\n", policy->cpu);
+ 	struct private_data *priv;
+ 	struct device *cpu_dev;
+@@ -102,6 +108,7 @@ static int cpufreq_init(struct cpufreq_policy *policy)
+ 	cpu_dev = priv->cpu_dev;
+ 
+ 	cpu_clk = clk_get(cpu_dev, NULL);
++	pr_info("cpufreq-dt: init cpu%d clk_get done\n", policy->cpu);
+ 	if (IS_ERR(cpu_clk)) {
+ 		ret = PTR_ERR(cpu_clk);
+ 		dev_err(cpu_dev, "%s: failed to get clk: %d\n", __func__, ret);
+@@ -116,6 +123,7 @@ static int cpufreq_init(struct cpufreq_policy *policy)
+ 	policy->driver_data = priv;
+ 	policy->clk = cpu_clk;
+ 	policy->freq_table = priv->freq_table;
++	pr_info("cpufreq-dt: init cpu%d setup done\n", policy->cpu);
+ 	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(cpu_dev) / 1000;
+ 	policy->cpuinfo.transition_latency = transition_latency;
+ 	policy->dvfs_possible_from_any_cpu = true;
