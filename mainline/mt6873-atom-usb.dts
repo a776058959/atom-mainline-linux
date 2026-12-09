@@ -1354,6 +1354,7 @@
  * CPUs on the 26 MHz oscillator.  The tables below are the vendor ones
  * (L/B/CCI cluster frequency-voltage-divider maps).
  */
+&{/} {
 dvfsp: dvfsp@0011bc00 {
 	compatible = "mediatek,mt6873-dvfsp";
 	reg = <0x00 0x11bc00 0x00 0x1400
@@ -1396,4 +1397,5 @@ mt_cpufreq {
 	compatible = "mediatek,mt-cpufreq";
 	proc1-supply = <&mt6315_6_vbuck1>;
 	proc2-supply = <&mt6315_6_vbuck3>;
+};
 };
