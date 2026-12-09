@@ -48,7 +48,7 @@ index 738f136..43494ff 100644
 +		.pcwibits = MT6873_INTEGER_BITS,
 +		.pcw_reg = 0x20c,
 +		.pcw_shift = 0,
-+		.pcw_chg_reg = 0,
++		.pcw_chg_reg = 0x20c,
 +		.en_reg = 0,
 +	},
 +	{
@@ -66,7 +66,7 @@ index 738f136..43494ff 100644
 +		.pcwibits = MT6873_INTEGER_BITS,
 +		.pcw_reg = 0x21c,
 +		.pcw_shift = 0,
-+		.pcw_chg_reg = 0,
++		.pcw_chg_reg = 0x21c,
 +		.en_reg = 0,
 +	},
 +	{
@@ -84,7 +84,7 @@ index 738f136..43494ff 100644
 +		.pcwibits = MT6873_INTEGER_BITS,
 +		.pcw_reg = 0x23c,
 +		.pcw_shift = 0,
-+		.pcw_chg_reg = 0,
++		.pcw_chg_reg = 0x23c,
 +		.en_reg = 0,
 +	},
  };
