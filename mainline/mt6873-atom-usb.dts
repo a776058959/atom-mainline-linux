@@ -1235,7 +1235,18 @@
  * register layout is written.
  */
 &performance {
-	status = "disabled";
+	/*
+	 * mt8192.dtsi (which this board DTS bases on) declares
+	 * performance-controller@11bc10 with compatible "mediatek,cpufreq-hw".
+	 * The hardware frequency LUT at 0x11bc10 is the table the CPUSYS
+	 * firmware publishes; the mainline driver only writes an index to
+	 * 0x11bc98 and the firmware performs the PLL relock with the matching
+	 * voltage step.  Earlier attempts failed because the LUT was empty:
+	 * nothing had asked the bootloader to publish it.  With the vendor
+	 * dvfsp node present the bootloader fills the table, so the hardware
+	 * path is complete and the node can be enabled.
+	 */
+	status = "okay";
 };
 
 &spmi {
