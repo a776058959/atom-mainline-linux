@@ -1,5 +1,5 @@
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index e0b7976..81d46c0 100644
+index e0b7976..944d0f0 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -1139,3 +1139,11 @@ config COMMON_CLK_MT8516_AUDSYS
@@ -12,8 +12,8 @@ index e0b7976..81d46c0 100644
 +	depends on OF && DEBUG_FS
 +	help
 +	  Manual FHCTL frequency hopping validation for MT6875 CPU PLLs via
-+	  /sys/kernel/debug/mt6875_fh/hop.  This is a bring-up aid, not a
-+	  cpufreq driver.
++	  /sys/kernel/debug/mt6875_fh/{hop,rw,cntfrq,ckdiv}.  This is a bring-up
++	  aid, not a cpufreq driver.
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
 index d8736a0..cb9d98b 100644
 --- a/drivers/clk/mediatek/Makefile
@@ -26,13 +26,13 @@ index d8736a0..cb9d98b 100644
 \ No newline at end of file
 diff --git a/drivers/clk/mediatek/clk-mt6875-fh-probe.c b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
 new file mode 100644
-index 0000000..34c7054
+index 0000000..839df72
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,538 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * MT6875 FHCTL manual hopping probe.
++ * MT6875 FHCTL manual hopping probe + field diagnostics.
 + *
 + * The CPU PLLs of MT6875 (same silicon as MT8192) are fractional-harmonics
 + * PLLs: writing the PCW bits of ARMPLL_CON1 only changes a shadow value, the
@@ -50,9 +50,17 @@ index 0000000..34c7054
 + * The target frequency is selected with the module parameter "fh_freq"
 + * (kHz, 0 = leave the PLL alone) so that no extra userspace interface is
 + * needed to exercise the sequence.
++ *
++ * Field-diagnostic debugfs nodes:
++ *   rw     - echo "0xADDR [0xVALUE]": writel/readl an aligned phys address
++ *   cntfrq - read cntfrq_el0 / cntvct_el0 / cntpct_el0 from the calling CPU
++ *   ckdiv  - decode CKDIV1 LL/L/CCI registers incl. the suspected bit16
 + */
 +#include <linux/bitops.h>
++#include <linux/ctype.h>
 +#include <linux/debugfs.h>
++#include <linux/errno.h>
++#include <linux/fs.h>
 +#include <linux/init.h>
 +#include <linux/io.h>
 +#include <linux/iopoll.h>
@@ -104,6 +112,12 @@ index 0000000..34c7054
 +#define CKDIV_MUX_ARMPLL	1
 +#define CKDIV_SEL_MASK	((u32)GENMASK(21, 17))
 +#define CKDIV_SEL_DIV1	8
++
++/* Safe physical windows for the ad-hoc register accessor. */
++#define RW_PHYS_MIN_1	0x0c000000UL
++#define RW_PHYS_MAX_1	0x12000000UL
++#define RW_PHYS_MIN_2	0x10000000UL
++#define RW_PHYS_MAX_2	0x11000000UL
 +
 +struct fh_pll {
 +	const char *name;
@@ -307,9 +321,161 @@ index 0000000..34c7054
 +	return count;
 +}
 +
++/* ---- field diagnostics: generic physical register rw ------------------ */
++static bool rw_addr_allowed(unsigned long long addr)
++{
++	if (addr & 0x3ULL)
++		return false;
++	if (addr >= RW_PHYS_MIN_1 && addr <= RW_PHYS_MAX_1)
++		return true;
++	if (addr >= RW_PHYS_MIN_2 && addr <= RW_PHYS_MAX_2)
++		return true;
++	return false;
++}
++
++/* echo "0x0c53a2a0"           -> readl and log
++ * echo "0x0c53a2a0 0x00110aff" -> writel and log
++ * kstrtoull(..., 0, ...) accepts both 0x-hex and plain decimal.
++ */
++static ssize_t rw_write(struct file *file, const char __user *ubuf,
++			size_t count, loff_t *ppos)
++{
++	char buf[128];
++	char *p, *tok;
++	unsigned long long addr, val = 0;
++	void __iomem *base;
++	bool is_write = false;
++	int ret;
++
++	if (!count || count >= sizeof(buf))
++		return -EINVAL;
++	if (copy_from_user(buf, ubuf, count))
++		return -EFAULT;
++	buf[count] = '\0';
++
++	p = buf;
++	while (*p && isspace((unsigned char)*p))
++		p++;
++	tok = p;
++	while (*p && !isspace((unsigned char)*p))
++		p++;
++	if (*p) {
++		*p = '\0';
++		p++;
++		while (*p && isspace((unsigned char)*p))
++			p++;
++	}
++
++	ret = kstrtoull(tok, 0, &addr);
++	if (ret || !rw_addr_allowed(addr))
++		return -EINVAL;
++
++	if (*p) {
++		ret = kstrtoull(p, 0, &val);
++		if (ret)
++			return -EINVAL;
++		is_write = true;
++	}
++
++	base = ioremap((phys_addr_t)addr, 4);
++	if (!base)
++		return -ENOMEM;
++
++	if (is_write) {
++		writel((u32)val, base);
++		mb();
++		dsb(sy);
++		pr_info("mt6875_fh: rw write [0x%08llx] = 0x%08x\n",
++			addr, (u32)val);
++	} else {
++		val = readl(base);
++		pr_info("mt6875_fh: rw read  [0x%08llx] = 0x%08x\n",
++			addr, (u32)val);
++	}
++	iounmap(base);
++
++	return count;
++}
++
++/* ---- field diagnostics: ARM64 generic timers -------------------------- */
++static ssize_t cntfrq_read(struct file *file, char __user *ubuf,
++			   size_t count, loff_t *ppos)
++{
++	u64 cntfrq, cntvct, cntpct;
++	char buf[256];
++	int len;
++
++	asm volatile("mrs %0, cntfrq_el0" : "=r"(cntfrq));
++	asm volatile("mrs %0, cntvct_el0" : "=r"(cntvct));
++	asm volatile("mrs %0, cntpct_el0" : "=r"(cntpct));
++
++	len = snprintf(buf, sizeof(buf),
++		       "cntfrq_el0 = %llu Hz\ncntvct_el0 = %llu\ncntpct_el0 = %llu\n",
++		       (unsigned long long)cntfrq,
++		       (unsigned long long)cntvct,
++		       (unsigned long long)cntpct);
++	pr_info("mt6875_fh: cntfrq=%llu cntvct=%llu cntpct=%llu\n",
++		(unsigned long long)cntfrq,
++		(unsigned long long)cntvct,
++		(unsigned long long)cntpct);
++
++	return simple_read_from_buffer(ubuf, count, ppos, buf, len);
++}
++
++/* ---- field diagnostics: CKDIV1 bit-level decode ----------------------- */
++static ssize_t ckdiv_read(struct file *file, char __user *ubuf,
++			  size_t count, loff_t *ppos)
++{
++	static const char *const names[] = { "LL_CFG", "L_CFG", "CCI_CFG" };
++	static const unsigned long long addrs[] = {
++		CKDIV1_LL_CFG, CKDIV1_L_CFG, CKDIV1_CCI_CFG
++	};
++	char buf[512];
++	int len = 0;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(fh_plls); i++) {
++		u32 v = readl(ckdiv_base[i]);
++		int n;
++
++		n = snprintf(buf + len, sizeof(buf) - len,
++			"0x%08llx %-7s = 0x%08x mux(10:9)=%u bit16=%u clkdiv(21:17)=%u bit31=%u\n",
++			(unsigned long long)addrs[i], names[i], v,
++			(u32)((v & CKDIV_MUX_MASK) >> 9), (u32)((v >> 16) & 1u),
++			(u32)((v & CKDIV_SEL_MASK) >> 17), (u32)((v >> 31) & 1u));
++		if (n < 0)
++			break;
++		len += n;
++		if (len >= (int)sizeof(buf))
++			len = sizeof(buf) - 1;
++
++		pr_info("mt6875_fh: CKDIV %s = 0x%08x bit16=%u mux=%u clkdiv=%u\n",
++			names[i], v, (u32)((v >> 16) & 1u),
++			(u32)((v & CKDIV_MUX_MASK) >> 9),
++			(u32)((v & CKDIV_SEL_MASK) >> 17));
++	}
++
++	return simple_read_from_buffer(ubuf, count, ppos, buf, len);
++}
++
 +static const struct file_operations hop_fops = {
 +	.owner = THIS_MODULE,
 +	.write = hop_write,
++};
++
++static const struct file_operations rw_fops = {
++	.owner = THIS_MODULE,
++	.write = rw_write,
++};
++
++static const struct file_operations cntfrq_fops = {
++	.owner = THIS_MODULE,
++	.read = cntfrq_read,
++};
++
++static const struct file_operations ckdiv_fops = {
++	.owner = THIS_MODULE,
++	.read = ckdiv_read,
 +};
 +
 +static int __init mt6875_fh_probe_init(void)
@@ -349,8 +515,12 @@ index 0000000..34c7054
 +		dump_state("init", &fh_plls[i]);
 +
 +	fh_dir = debugfs_create_dir("mt6875_fh", NULL);
-+	if (!IS_ERR_OR_NULL(fh_dir))
++	if (!IS_ERR_OR_NULL(fh_dir)) {
 +		debugfs_create_file("hop", 0200, fh_dir, NULL, &hop_fops);
++		debugfs_create_file("rw", 0600, fh_dir, NULL, &rw_fops);
++		debugfs_create_file("cntfrq", 0444, fh_dir, NULL, &cntfrq_fops);
++		debugfs_create_file("ckdiv", 0444, fh_dir, NULL, &ckdiv_fops);
++	}
 +
 +	if (fh_pll_id >= ARRAY_SIZE(fh_plls)) {
 +		pr_info("mt6875_fh: no frequency change requested (fh_pll=%u fh_freq=%u)\n",
