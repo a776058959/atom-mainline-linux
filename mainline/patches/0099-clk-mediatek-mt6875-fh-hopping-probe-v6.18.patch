@@ -26,7 +26,7 @@ index d8736a0..cb9d98b 100644
 \ No newline at end of file
 diff --git a/drivers/clk/mediatek/clk-mt6875-fh-probe.c b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
 new file mode 100644
-index 0000000..d12baa2
+index 0000000..34c7054
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
 @@ -0,0 +1,368 @@
@@ -84,7 +84,7 @@ index 0000000..d12baa2
 +#define FHX_DVFS	0x0c
 +#define FHX_MON		0x10
 +
-+#define DDS_MASK	GENMASK(21, 0)
++#define DDS_MASK	((u32)GENMASK(21, 0))
 +#define SFSTRX_EN	BIT(2)
 +#define FHCTLX_EN	BIT(0)
 +#define TGL_ORG		BIT(31)
@@ -92,7 +92,7 @@ index 0000000..d12baa2
 +#define PCWCHG		BIT(31)
 +#define SLOPE_VAL	0x6003c97
 +
-+#define PD_MASK		GENMASK(26, 24)
++#define PD_MASK		((u32)GENMASK(26, 24))
 +#define PD_SHIFT	24
 +
 +/* CKDIV1 (MP0/MP1/BUS PLL divider) - from vendor mtk_cpufreq_platform.c */
@@ -100,9 +100,9 @@ index 0000000..d12baa2
 +#define CKDIV1_L_CFG	0x0c53a2a4UL
 +#define CKDIV1_CCI_CFG	0x0c53a2e0UL
 +
-+#define CKDIV_MUX_MASK	GENMASK(10, 9)
++#define CKDIV_MUX_MASK	((u32)GENMASK(10, 9))
 +#define CKDIV_MUX_ARMPLL	1
-+#define CKDIV_SEL_MASK	GENMASK(21, 17)
++#define CKDIV_SEL_MASK	((u32)GENMASK(21, 17))
 +#define CKDIV_SEL_DIV1	8
 +
 +struct fh_pll {
