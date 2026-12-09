@@ -95,7 +95,7 @@ new file mode 100644
 index 0000000..65487a0
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6873-cpu.c
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,154 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MediaTek MT6873 MCU system clocks.
@@ -107,6 +107,7 @@ index 0000000..65487a0
 +
 +#include <dt-bindings/clock/mt6873-clk.h>
 +#include <linux/io.h>
++#include <linux/of_address.h>
 +#include <linux/module.h>
 +#include <linux/platform_device.h>
 +
