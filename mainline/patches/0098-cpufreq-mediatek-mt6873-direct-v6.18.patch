@@ -1,8 +1,8 @@
 diff --git a/drivers/cpufreq/Kconfig.arm b/drivers/cpufreq/Kconfig.arm
-index 9be0503..29ca050 100644
+index 9be0503..e6ceaeb 100644
 --- a/drivers/cpufreq/Kconfig.arm
 +++ b/drivers/cpufreq/Kconfig.arm
-@@ -278,3 +278,12 @@ config ARM_PXA2xx_CPUFREQ
+@@ -278,3 +278,11 @@ config ARM_PXA2xx_CPUFREQ
  	  This add the CPUFreq driver support for Intel PXA2xx SOCs.
  
  	  If in doubt, say N.
@@ -14,9 +14,9 @@ index 9be0503..29ca050 100644
 +	  Program ARMPLL_LL / CKDIV1_LL directly using the vendor register
 +	  formula, bypassing clk_set_rate() and the MCUPM firmware path.
 +	  Phase 1 supports cpu0-3 only with three low OPPs.
-+
+\ No newline at end of file
 diff --git a/drivers/cpufreq/Makefile b/drivers/cpufreq/Makefile
-index 681d687..eb433c5 100644
+index 681d687..9583d2a 100644
 --- a/drivers/cpufreq/Makefile
 +++ b/drivers/cpufreq/Makefile
 @@ -107,3 +107,4 @@ obj-$(CONFIG_LOONGSON3_CPUFREQ)		+= loongson3_cpufreq.o
@@ -24,6 +24,7 @@ index 681d687..eb433c5 100644
  obj-$(CONFIG_SPARC_US2E_CPUFREQ)	+= sparc-us2e-cpufreq.o
  obj-$(CONFIG_SPARC_US3_CPUFREQ)		+= sparc-us3-cpufreq.o
 +obj-$(CONFIG_MT6873_DIRECT_CPUFREQ)	+= mt6873-direct-cpufreq.o
+\ No newline at end of file
 diff --git a/drivers/cpufreq/mt6873-direct-cpufreq.c b/drivers/cpufreq/mt6873-direct-cpufreq.c
 new file mode 100644
 index 0000000..8b9543d
