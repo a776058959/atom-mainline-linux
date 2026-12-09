@@ -26,10 +26,10 @@ index d8736a0..cb9d98b 100644
 \ No newline at end of file
 diff --git a/drivers/clk/mediatek/clk-mt6875-fh-probe.c b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
 new file mode 100644
-index 0000000..317617c
+index 0000000..d12baa2
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6875-fh-probe.c
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,368 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MT6875 FHCTL manual hopping probe.
@@ -124,12 +124,12 @@ index 0000000..317617c
 +static void __iomem *ckdiv_base[ARRAY_SIZE(fh_plls)];
 +
 +static unsigned int fh_freq;
-+module_param_named(fh_freq, fh_freq, uint, 0644);
++module_param(fh_freq, uint, 0644);
 +MODULE_PARM_DESC(fh_freq, "Target CPU frequency in kHz (0 = keep current)");
 +
 +static unsigned int fh_pll_id;
-+module_param_named(fh_pll, fh_pll_id, uint, 0644);
-+MODULE_PARM_DESC(fh_pll, "PLL to hop: 0 = ARMPLL_LL, 1 = ARMPLL_BL, 2 = CCIPLL");
++module_param(fh_pll_id, uint, 0644);
++MODULE_PARM_DESC(fh_pll_id, "PLL to hop: 0 = ARMPLL_LL, 1 = ARMPLL_BL, 2 = CCIPLL");
 +
 +/*
 + * dds = freq_MHz * postdiv * 16384 / 26, matching the vendor
@@ -315,8 +315,6 @@ index 0000000..317617c
 +static int __init mt6875_fh_probe_init(void)
 +{
 +	const struct fh_pll *p;
-+	unsigned int posdiv;
-+	u32 bits;
 +	int i;
 +
 +	fhctl_base = ioremap(FHCTL_PHYS, FHCTL_SIZE);
@@ -366,7 +364,6 @@ index 0000000..317617c
 +		return 0;
 +	}
 +
-+	pick_posdiv(fh_freq, &posdiv, &bits);
 +	set_ckdiv(p);
 +	do_hop(p, fh_freq);
 +
