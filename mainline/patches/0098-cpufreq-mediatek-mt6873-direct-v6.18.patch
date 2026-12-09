@@ -27,10 +27,10 @@ index 681d687..9583d2a 100644
 \ No newline at end of file
 diff --git a/drivers/cpufreq/mt6873-direct-cpufreq.c b/drivers/cpufreq/mt6873-direct-cpufreq.c
 new file mode 100644
-index 0000000..8b9543d
+index 0000000..d6c7d52
 --- /dev/null
 +++ b/drivers/cpufreq/mt6873-direct-cpufreq.c
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,208 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MT6873 direct-register cpufreq driver.
@@ -109,7 +109,7 @@ index 0000000..8b9543d
 +	return (u32)khz;
 +}
 +
-+static unsigned int mt6873_get(struct cpufreq_policy *policy)
++static unsigned int mt6873_get(unsigned int cpu)
 +{
 +	return apmixed && mcucfg ? readback_khz() : 0;
 +}
@@ -178,9 +178,8 @@ index 0000000..8b9543d
 +
 +static struct cpufreq_driver mt6873_driver = {
 +	.name		= "mt6873-direct",
-+	.owner		= THIS_MODULE,
 +	.init		= mt6873_init,
-+	.verify		= cpufreq_generic_verify,
++	.verify		= cpufreq_generic_frequency_table_verify,
 +	.get		= mt6873_get,
 +	.target_index	= mt6873_target_index,
 +};
@@ -198,7 +197,7 @@ index 0000000..8b9543d
 +	}
 +
 +	for (i = 0; i < ARRAY_SIZE(ll_opps); i++) {
-+		ft[i].index = i;
++		ft[i].flags = 0;
 +		ft[i].frequency = ll_opps[i].khz;
 +	}
 +	ft[ARRAY_SIZE(ll_opps)].frequency = CPUFREQ_TABLE_END;
