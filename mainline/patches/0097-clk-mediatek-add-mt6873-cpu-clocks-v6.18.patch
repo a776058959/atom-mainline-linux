@@ -95,7 +95,7 @@ new file mode 100644
 index 0000000..65487a0
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6873-cpu.c
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,118 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MediaTek MT6873 MCU system clocks.
@@ -155,8 +155,55 @@ index 0000000..65487a0
 +};
 +MODULE_DEVICE_TABLE(of, of_match_clk_mt6873_mcu);
 +
++/*
++ * cpufreq-dt cannot drive these CPUs: the generic PLL set_rate helper
++ * wedges the SoC, and MTK changes frequency with cpuhvfs/MCUPM firmware
++ * rather than by writing the PLL from the AP.
++ *
++ * The PLLs do come up at usable rates by themselves (armpll_ll 1075 MHz,
++ * armpll_bl 774 MHz) - only the CPU muxes still select clk26m.  Point them
++ * at the PLLs once and the CPUs run at those rates with no PLL write.
++ */
++#define MCU_REG_LL	0x2a0
++#define MCU_REG_BL	0x2a4
++#define MCU_REG_BUS	0x2e0
++#define MCU_MUX_SHIFT	9
++#define MCU_MUX_MASK	(3 << MCU_MUX_SHIFT)
++/* Parent order: clk26m 0, armpll 1, mainpll 2, univpll 3 */
++#define MCU_SEL_ARMPLL	(1 << MCU_MUX_SHIFT)
++
++static void mcu_pin_mux(void __iomem *base, const char *tag, u32 off)
++{
++	u32 v = readl(base + off);
++
++	v &= ~MCU_MUX_MASK;
++	v |= MCU_SEL_ARMPLL;
++	writel(v, base + off);
++	pr_info("clk-mt6873-mcu: %s mux -> armpll (0x%08x)\n", tag, v);
++}
++
++static int clk_mt6873_mcu_probe(struct platform_device *pdev)
++{
++	void __iomem *base;
++	int ret;
++
++	ret = mtk_clk_simple_probe(pdev);
++	if (ret)
++		return ret;
++
++	base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++
++	mcu_pin_mux(base, "little", MCU_REG_LL);
++	mcu_pin_mux(base, "big", MCU_REG_BL);
++	mcu_pin_mux(base, "bus", MCU_REG_BUS);
++
++	return 0;
++}
++
 +static struct platform_driver clk_mt6873_mcu_drv = {
-+	.probe = mtk_clk_simple_probe,
++	.probe = clk_mt6873_mcu_probe,
 +	.remove = mtk_clk_simple_remove,
 +	.driver = {
 +		.name = "clk-mt6873-mcu",
