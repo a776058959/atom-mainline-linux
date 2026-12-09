@@ -26,7 +26,7 @@ index b252bce..edb7616 100644
  				  clk-mt6873.o
  obj-$(CONFIG_COMMON_CLK_MT2701) += clk-mt2701.o
 diff --git a/drivers/clk/mediatek/clk-mt6873-apmixedsys.c b/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
-index 738f136..3e6ebe1 100644
+index 738f136..43494ff 100644
 --- a/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
 +++ b/drivers/clk/mediatek/clk-mt6873-apmixedsys.c
 @@ -130,6 +130,60 @@ static const struct mtk_pll_data mt6873_plls[] = {
@@ -92,10 +92,10 @@ index 738f136..3e6ebe1 100644
  static bool clk_mt6873_apmixed_root_is_supported(void)
 diff --git a/drivers/clk/mediatek/clk-mt6873-cpu.c b/drivers/clk/mediatek/clk-mt6873-cpu.c
 new file mode 100644
-index 0000000..8740525
+index 0000000..65487a0
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6873-cpu.c
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,153 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MediaTek MT6873 MCU system clocks.
@@ -106,10 +106,9 @@ index 0000000..8740525
 + */
 +
 +#include <dt-bindings/clock/mt6873-clk.h>
++#include <linux/io.h>
 +#include <linux/module.h>
 +#include <linux/platform_device.h>
-+#include <linux/of_address.h>
-+#include <linux/io.h>
 +
 +#include "clk-mtk.h"
 +
@@ -158,21 +157,20 @@ index 0000000..8740525
 +MODULE_DEVICE_TABLE(of, of_match_clk_mt6873_mcu);
 +
 +/*
-+ * cpufreq-dt cannot drive these CPUs: its set_target ends in the generic PLL
-+ * helper, and writing those registers wedges the SoC - register_driver never
-+ * returns, whatever governor is selected.  MTK changes frequency with cpuhvfs
-+ * talking to MCUPM firmware instead of writing the PLL from the AP.
++ * cpufreq-dt cannot drive these CPUs: the generic PLL set_rate helper
++ * wedges the SoC, and MTK changes frequency with cpuhvfs/MCUPM firmware
++ * rather than by writing the PLL from the AP.
 + *
-+ * The PLLs still come up at usable rates on their own (armpll_ll 1075 MHz,
-+ * armpll_bl 774 MHz); only the CPU muxes select clk26m.  Point them at the
-+ * PLLs once, here, and the CPUs run at those rates with no PLL write at all.
++ * The PLLs do come up at usable rates by themselves (armpll_ll 1075 MHz,
++ * armpll_bl 774 MHz) - only the CPU muxes still select clk26m.  Point them
++ * at the PLLs once and the CPUs run at those rates with no PLL write.
 + */
 +#define MCU_REG_LL	0x2a0
 +#define MCU_REG_BL	0x2a4
 +#define MCU_REG_BUS	0x2e0
 +#define MCU_MUX_SHIFT	9
 +#define MCU_MUX_MASK	(3 << MCU_MUX_SHIFT)
-+/* Parent order in the mux tables: clk26m 0, armpll 1, mainpll 2, univpll 3 */
++/* Parent order: clk26m 0, armpll 1, mainpll 2, univpll 3 */
 +#define MCU_SEL_ARMPLL	(1 << MCU_MUX_SHIFT)
 +
 +static void mcu_pin_mux(void __iomem *base, const char *tag, u32 off)
@@ -187,7 +185,6 @@ index 0000000..8740525
 +
 +static int clk_mt6873_mcu_probe(struct platform_device *pdev)
 +{
-+	struct resource res;
 +	void __iomem *base;
 +	int ret;
 +
@@ -198,18 +195,44 @@ index 0000000..8740525
 +	/*
 +	 * mtk_clk_simple_probe() already claimed the reg region, so asking for
 +	 * the resource again fails with -EBUSY.  Read the address out of the DT
-+	 * and map it separately rather than claiming it twice.
++	 * and map it separately instead of claiming it twice.
 +	 */
-+	if (of_address_to_resource(pdev->dev.of_node, 0, &res))
-+		return 0;
++	{
++		struct resource res;
 +
-+	base = devm_ioremap(&pdev->dev, res.start, resource_size(&res));
-+	if (!base)
-+		return 0;
++		if (of_address_to_resource(pdev->dev.of_node, 0, &res))
++			return 0;
++		base = devm_ioremap(&pdev->dev, res.start, resource_size(&res));
++		if (!base)
++			return 0;
++	}
 +
 +	mcu_pin_mux(base, "little", MCU_REG_LL);
 +	mcu_pin_mux(base, "big", MCU_REG_BL);
 +	mcu_pin_mux(base, "bus", MCU_REG_BUS);
++
++	/*
++	 * Stage-A read-only probe: is the resident cpuhvfs MCUPM firmware table
++	 * present?  PA 0x11bc10 (0x240 bytes) is cpuhvfs_pvt_tbl_create()'s table;
++	 * all-zero / all-ones means no usable firmware table.  No writes here.
++	 */
++	{
++		void __iomem *dvfs = ioremap(0x11bc10, 0x240);
++		u32 w[4];
++		int i, nonzero = 0, allff = 1;
++		if (dvfs) {
++			for (i = 0; i < 4; i++) {
++				w[i] = readl(dvfs + i * 4);
++				nonzero |= !!w[i];
++				allff &= (w[i] == 0xffffffff);
++			}
++			pr_info("clk-mt6873-mcu: DVFS@0x11bc10: %08x %08x %08x %08x (nonzero=%d allff=%d)\n",
++				w[0], w[1], w[2], w[3], nonzero, allff);
++			iounmap(dvfs);
++		} else {
++			pr_info("clk-mt6873-mcu: DVFS@0x11bc10 ioremap failed\n");
++		}
++	}
 +
 +	return 0;
 +}
