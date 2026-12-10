@@ -1192,6 +1192,9 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	cpu-supply = <&mt6315_6_vbuck3>;
+	/* share one frequency domain: the CSRAM window holds a single
+	 * PERF_STATE register, and a second region request fails with EBUSY */
+	performance-domains = <&performance 0>;
 };
 
 &cpu5 {
@@ -1199,6 +1202,9 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	cpu-supply = <&mt6315_6_vbuck3>;
+	/* share one frequency domain: the CSRAM window holds a single
+	 * PERF_STATE register, and a second region request fails with EBUSY */
+	performance-domains = <&performance 0>;
 };
 
 &cpu6 {
@@ -1206,6 +1212,9 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	cpu-supply = <&mt6315_6_vbuck3>;
+	/* share one frequency domain: the CSRAM window holds a single
+	 * PERF_STATE register, and a second region request fails with EBUSY */
+	performance-domains = <&performance 0>;
 };
 
 &cpu7 {
@@ -1213,6 +1222,9 @@
 	clock-names = "cpu", "intermediate";
 	operating-points-v2 = <&cluster1_opp>;
 	cpu-supply = <&mt6315_6_vbuck3>;
+	/* share one frequency domain: the CSRAM window holds a single
+	 * PERF_STATE register, and a second region request fails with EBUSY */
+	performance-domains = <&performance 0>;
 };
 
 /*
@@ -1236,16 +1248,24 @@
  */
 &performance {
 	/*
-	 * mt8192.dtsi (which this board DTS bases on) declares
-	 * performance-controller@11bc10 with compatible "mediatek,cpufreq-hw".
-	 * The hardware frequency LUT at 0x11bc10 is the table the CPUSYS
-	 * firmware publishes; the mainline driver only writes an index to
-	 * 0x11bc98 and the firmware performs the PLL relock with the matching
-	 * voltage step.  Earlier attempts failed because the LUT was empty:
-	 * nothing had asked the bootloader to publish it.  With the vendor
-	 * dvfsp node present the bootloader fills the table, so the hardware
-	 * path is complete and the node can be enabled.
+	 * mt8192.dtsi declares this controller at 0x11bc10 plus a second
+	 * window at 0x11bd30.  On MT6873 the whole CPU DVFS CSRAM block is
+	 * the 0x11bc00..0x11c3ff window that the CPUSYS firmware publishes
+	 * (the same region the vendor dvfsp node describes), so the
+	 * inherited layout is off by 0x10 and the second window overlaps
+	 * memory that something else already claims:
+	 *
+	 *   mtk-cpufreq-hw 11bc10.performance-controller:
+	 *       failed to request resource [mem 0x0011bd30-0x0011be4f]
+	 *   CPUFreq resource init failed
+	 *
+	 * Reading the LUT from 0x11bc10 instead of 0x11bc00 yields a
+	 * non-monotonic table (496000 200000 1000 3636000 ...) which the
+	 * cooling code rejects with "unsorted frequency tables are not
+	 * supported".  Describe the block as one window starting at the
+	 * real LUT base so both frequency domains share it.
 	 */
+	reg = <0x00 0x11bc00 0x00 0x1400>;
 	status = "okay";
 };
 
