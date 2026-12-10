@@ -1447,6 +1447,15 @@
 
 	/*
 	 * DVFSRC: the AP-side request mailbox the CPUSYS firmware polls.
+	 *
+	 * Deliberately NOT "mediatek,mt6873-dvfsrc": the mainline mtk-dvfsrc
+	 * driver issues MTK_SIP_DVFSRC_INIT/START through ARM SMC, and this
+	 * board's ATF answers -2 (ENOENT) for both:
+	 *   mtk-dvfsrc 10012000.dvfsrc: error -EINVAL: DVFSRC init failed:
+	 *   18446744073709551614   (== 0xFFFFFFFFFFFFFFFE == -2)
+	 * The vendor helio-dvfsrc driver on this very board does not use SMC
+	 * at all: it reads BASIC_CONTROL straight from MMIO (0x6698054b) and
+	 * raises requests by writing SW_REQ.  So bind our own MMIO-only probe.
 	 * Registers are the MT6893-compatible layout (SW_REQ 0x0c with the
 	 * VCORE field in bits[6:4], VCORE mailbox 0x6c, level/target pair
 	 * 0xd44/0xd48), which the vendor mtk_dvfsrc_reg_v2.h confirms for
@@ -1457,7 +1466,7 @@
 	 * faults, DSI prepare failure).
 	 */
 	dvfsrc: dvfsrc@10012000 {
-		compatible = "mediatek,mt6873-dvfsrc";
+		compatible = "mediatek,mt6873-dvfsrc-probe";
 		reg = <0x00 0x10012000 0x00 0x1000
 		       0x00 0x10006000 0x00 0x1000>;
 		interrupts = <0x00 0xf9 0x04>;
