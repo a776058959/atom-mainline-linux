@@ -12,10 +12,10 @@ index 22f10c8e..65f62bbd 100644
  	mt8371-genio-520-evk.dtb \
 diff --git a/arch/arm/dts/mt6873-atom.dts b/arch/arm/dts/mt6873-atom.dts
 new file mode 100644
-index 00000000..f0b4e64f
+index 00000000..c0ac13ac
 --- /dev/null
 +++ b/arch/arm/dts/mt6873-atom.dts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,92 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Redmi 10X 5G (codename atom), SoC MT6873 / MT6875.
@@ -36,6 +36,13 @@ index 00000000..f0b4e64f
 +	model = "Xiaomi Redmi 10X 5G (atom)";
 +	compatible = "xiaomi,atom", "mediatek,mt6873";
 +
++	/*
++	 * LK reports 6 GiB of usable DRAM: the populated part of the lower bank
++	 * runs from 0x40000000 up to the boundary and continues to
++	 * 0x1bfffefff in the upper bank.  The DT the vendor ships only claims a
++	 * 2 GiB window and lets LK extend it at boot, so the real map has to be
++	 * spelled out here for U-Boot to see all of it.
++	 */
 +	memory@40000000 {
 +		device_type = "memory";
 +		reg = <0 0x40000000 0 0x80000000>,
@@ -52,9 +59,16 @@ index 00000000..f0b4e64f
 +		 * out of the memory map U-Boot reports so Linux never allocates
 +		 * over ATF, OP-TEE, the SCP firmware or the modem regions.
 +		 */
-+		secmon_reserved: secmon@4d000000 {
++		/* ramoops lives just above the LK window at 0x4d010000 */
++		ramoops_reserved: ramoops@4d010000 {
 +			no-map;
-+			reg = <0 0x4d000000 0 0x23000000>;
++			reg = <0 0x4d010000 0 0x000e0000>;
++		};
++
++		/* holes the secure world keeps inside the lower bank */
++		secmon_reserved: secmon@70000000 {
++			no-map;
++			reg = <0 0x70000000 0 0x0ff00000>;
 +		};
 +
 +		/* matmap/sspm/scp SRAM window handed over by the bootloader */
@@ -476,10 +490,10 @@ index 00000000..9dec5a54
 +}
 diff --git a/configs/mt6873_atom_defconfig b/configs/mt6873_atom_defconfig
 new file mode 100644
-index 00000000..c5655c81
+index 00000000..b18dade9
 --- /dev/null
 +++ b/configs/mt6873_atom_defconfig
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,86 @@
 +CONFIG_ARM=y
 +CONFIG_COUNTER_FREQUENCY=13000000
 +CONFIG_POSITION_INDEPENDENT=y
@@ -493,9 +507,10 @@ index 00000000..c5655c81
 +CONFIG_DEFAULT_DEVICE_TREE="mt6873-atom"
 +CONFIG_OF_LIBFDT_OVERLAY=y
 +CONFIG_TARGET_MT6873=y
-+# The SoC has 6 GiB of DRAM starting at 0x40000000 and crossing the 4 GiB
-+# boundary, so the load address has to live in the upper half.
-+CONFIG_SYS_LOAD_ADDR=0x60000000
++# LK loads its payload at 0x40080000 and reports 6 GiB of DRAM from
++# 0x40000000 across the 4 GiB boundary.  Keep the kernel copy address well
++# clear of the LK window but still inside the lower bank.
++CONFIG_SYS_LOAD_ADDR=0x50000000
 +CONFIG_DEBUG_UART_BASE=0x11002000
 +CONFIG_DEBUG_UART_CLOCK=26000000
 +CONFIG_DEBUG_UART=y
@@ -522,7 +537,7 @@ index 00000000..c5655c81
 +# CONFIG_DOS_PARTITION is not set
 +CONFIG_CLK=y
 +CONFIG_USB_FUNCTION_FASTBOOT=y
-+CONFIG_FASTBOOT_BUF_ADDR=0x60000000
++CONFIG_FASTBOOT_BUF_ADDR=0x50000000
 +CONFIG_FASTBOOT_BUF_SIZE=0x8000000
 +CONFIG_FASTBOOT_FLASH=y
 +CONFIG_FASTBOOT_FLASH_MMC_DEV=0
