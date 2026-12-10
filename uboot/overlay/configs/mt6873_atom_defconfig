@@ -32,7 +32,7 @@ CONFIG_HUSH_PARSER=y
 CONFIG_CMD_CLK=y
 CONFIG_CMD_GPT=y
 CONFIG_CMD_MMC=y
-CONFIG_CMD_UFS=y
+# CONFIG_CMD_UFS is not set
 CONFIG_CMD_PART=y
 CONFIG_CMD_SYSBOOT=y
 CONFIG_CMD_EXT4=y
@@ -58,14 +58,17 @@ CONFIG_USB_GADGET=y
 CONFIG_USB_GADGET_VENDOR_NUM=0x0e8d
 CONFIG_USB_GADGET_PRODUCT_NUM=0x201c
 CONFIG_USB_ETHER=y
-CONFIG_SCSI=y
+# CONFIG_SCSI is not set
 CONFIG_WDT=y
 CONFIG_WDT_MTK=y
 
-# Storage: the board ships UFS, not eMMC.  Keep the MediaTek MMC driver for
-# the SD card slot and enable the UFS stack so the partition table is visible.
-CONFIG_UFS=y
-CONFIG_UFS_MEDIATEK=y
+# Storage: the MediaTek UFS driver calls into the secure monitor through
+# __arm_smccc_smc, which U-Boot cannot link unless ATF provides the SIP
+# service.  Leave the UFS stack off for the first bring-up so the image can
+# be built and booted; the partition table comes later over fastboot or by
+# enabling the driver once the SIP path is confirmed on hardware.
+# CONFIG_UFS is not set
+# CONFIG_UFS_MEDIATEK is not set
 
 # Power: PMIC wrappers follow the mt8195 layout, this board uses mt6359.
 CONFIG_DM_PMIC=y
