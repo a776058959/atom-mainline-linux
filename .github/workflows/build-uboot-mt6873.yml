@@ -33,27 +33,32 @@ jobs:
             gcc-aarch64-linux-gnu bc bison flex libssl-dev swig \
             python3-setuptools python3-dev device-tree-compiler
 
+      # The checked-out repository already contains a uboot/ directory holding
+      # the board patch, so the upstream tree has to live outside the workspace.
       - name: Fetch U-Boot
         run: |
           git clone --depth 1 --branch "$UBOOT_REF" \
-            https://github.com/u-boot/u-boot.git uboot
+            https://github.com/u-boot/u-boot.git "$RUNNER_TEMP/uboot-src"
 
       - name: Apply MT6873 board support
         run: |
-          git -C uboot apply --whitespace=nowarn "$GITHUB_WORKSPACE/uboot/0001-arm-mediatek-add-mt6873-atom-board.patch"
-          git -C uboot status --short
+          git -C "$RUNNER_TEMP/uboot-src" apply --whitespace=nowarn \
+            "$GITHUB_WORKSPACE/uboot/0001-arm-mediatek-add-mt6873-atom-board.patch"
+          git -C "$RUNNER_TEMP/uboot-src" status --short
 
       - name: Configure
+        working-directory: ${{ runner.temp }}/uboot-src
         run: |
-          cd uboot
           make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- mt6873_atom_defconfig
           make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          echo "--- key symbols ---"
+          grep -E '^(CONFIG_TARGET_MT6873|CONFIG_SYS_BOARD|CONFIG_SYS_CONFIG_NAME|CONFIG_DEFAULT_DEVICE_TREE|CONFIG_UFS_MEDIATEK|CONFIG_MTK_SERIAL)=' .config || true
           grep -q '^CONFIG_TARGET_MT6873=y$' .config
           grep -q '^CONFIG_SYS_BOARD="mt6873"$' .config
 
       - name: Build
+        working-directory: ${{ runner.temp }}/uboot-src
         run: |
-          cd uboot
           set -o pipefail
           make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" 2>&1 | tee build-uboot.log
           if grep -Eiq '(^|: )(warning|error):' build-uboot.log; then
@@ -65,12 +70,12 @@ jobs:
       - name: Collect outputs
         run: |
           mkdir -p out
-          cp uboot/u-boot.bin out/ 2>/dev/null || true
-          cp uboot/u-boot.bin.gz out/ 2>/dev/null || true
-          cp uboot/u-boot out/ 2>/dev/null || true
-          cp uboot/.config out/config.txt
-          cp uboot/arch/arm/dts/mt6873-atom.dtb out/ 2>/dev/null || true
-          cp uboot/build-uboot.log out/ 2>/dev/null || true
+          SRC="$RUNNER_TEMP/uboot-src"
+          for f in u-boot.bin u-boot.bin.gz u-boot u-boot-dtb.bin u-boot.dtb; do
+            cp "$SRC/$f" out/ 2>/dev/null || true
+          done
+          cp "$SRC/.config" out/config.txt 2>/dev/null || true
+          cp "$SRC/build-uboot.log" out/ 2>/dev/null || true
           ls -la out/
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
