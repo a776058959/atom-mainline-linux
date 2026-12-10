@@ -1,5 +1,5 @@
 diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
-index d729397..ffd07da 100644
+index d729397..82b5186 100644
 --- a/drivers/soc/mediatek/Kconfig
 +++ b/drivers/soc/mediatek/Kconfig
 @@ -89,4 +89,24 @@ config MTK_SOCINFO
@@ -13,16 +13,16 @@ index d729397..ffd07da 100644
 +	help
 +	  Debug driver for the MediaTek MT6873 DVFSRC block.
 +
-+	  The CPU clock on this SoC belongs to the CPUSYS firmware, which
-+	  publishes its frequency tables in a CSRAM window the bootloader
-+	  fills in.  The AP side can only raise a VCORE request and let the
-+	  firmware perform the PLL relock together with the matching voltage
-+	  step.  This driver exercises that request path directly through
-+	  MMIO and exposes it under /sys/kernel/debug/mt6873_dvfsrc.
++	  The CPU clock on this SoC belongs to the CPUSYS firmware, and the
++	  AP side can only raise a VCORE request for it to act on.  The
++	  vendor driver proves that this works through plain MMIO on this
++	  board; the mainline mtk-dvfsrc driver is not usable here because it
++	  wants MTK_SIP_DVFSRC_INIT/START from the secure monitor, which this
++	  platform's ATF rejects with -2.
 +
-+	  Note that the mainline mtk-dvfsrc driver is not usable here: it
-+	  expects the secure monitor to implement MTK_SIP_DVFSRC_INIT and
-+	  MTK_SIP_DVFSRC_START, which this platform's ATF does not.
++	  This driver programs the vendor init table and exposes the request
++	  path under /sys/kernel/debug/mt6873_dvfsrc so the sequence can be
++	  validated on hardware.
 +
 +	  Say N unless you are bringing up a board based on this SoC.
 +
@@ -38,10 +38,10 @@ index 0665573..58629be 100644
 +obj-$(CONFIG_MT6873_DVFSRC_PROBE) += mt6873-dvfsrc-probe.o
 diff --git a/drivers/soc/mediatek/mt6873-dvfsrc-probe.c b/drivers/soc/mediatek/mt6873-dvfsrc-probe.c
 new file mode 100644
-index 0000000..43e4c8a
+index 0000000..590b1ed
 --- /dev/null
 +++ b/drivers/soc/mediatek/mt6873-dvfsrc-probe.c
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,538 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MT6873 / MT6875 DVFSRC vcore request probe.
@@ -109,6 +109,112 @@ index 0000000..43e4c8a
 +
 +/* DVFSRC_BASIC_CONTROL bit that tells whether the block is enabled */
 +#define DVFSRC_EN_BIT			BIT(8)
++
++/*
++ * The DVFSRC block comes out of reset almost completely unconfigured
++ * (BASIC_CONTROL reads 0x08).  The vendor driver programs the register
++ * set below at probe time and only then writes the final BASIC_CONTROL
++ * value 0x6698054b; without it the block never reports a current level
++ * and any vcore request is silently ignored.  Offsets and values are
++ * taken from the vendor dvfsrc_init_configs[] table for MT6873.
++ */
++struct dvfsrc_init_reg {
++	u32 offset;
++	u32 value;
++};
++
++static const struct dvfsrc_init_reg dvfsrc_init_table[] = {
++	{ 0xA60, 0x0000001E },
++	{ 0x314, 0x00001965 },
++	{ 0xF8, 0x00000015 },
++	{ 0x318, 0x000EE000 },
++	{ 0xA34, 0x00000019 },
++	{ 0xA38, 0x00000026 },
++	{ 0xA3C, 0x00000033 },
++	{ 0xA40, 0x0000003B },
++	{ 0xA44, 0x0000004C },
++	{ 0xD18, 0x00000066 },
++	{ 0xD1C, 0x00000066 },
++	{ 0x100, 0x50436053 },
++	{ 0x104, 0x40335042 },
++	{ 0x108, 0x40314032 },
++	{ 0x10C, 0x30223023 },
++	{ 0x110, 0x20133021 },
++	{ 0x114, 0x20112012 },
++	{ 0x118, 0x10032010 },
++	{ 0x11C, 0x10011002 },
++	{ 0xD4C, 0x00131000 },
++	{ 0xD50, 0x00110012 },
++	{ 0xD54, 0x00000010 },
++	{ 0x30C, 0x00000040 },
++	{ 0x294, 0x00000004 },
++	{ 0xA64, 0x000D20D2 },
++	{ 0xA68, 0x00200802 },
++	{ 0xA6C, 0x00200802 },
++	{ 0xA70, 0x00200800 },
++	{ 0xA74, 0x00400802 },
++	{ 0xA78, 0x00601404 },
++	{ 0xA7C, 0x00D02C09 },
++	{ 0xA80, 0x00000012 },
++	{ 0xA84, 0x00000024 },
++	{ 0xAA8, 0x00000000 },
++	{ 0xAAC, 0x00000000 },
++	{ 0xAB0, 0x00034800 },
++	{ 0xA88, 0x04B12C4B },
++	{ 0xA8C, 0x04B12C4B },
++	{ 0xA90, 0x04B12C00 },
++	{ 0xA94, 0x04B12C4B },
++	{ 0xA98, 0x04B12C4B },
++	{ 0xA9C, 0x04B12C4B },
++	{ 0xAA0, 0x0000004B },
++	{ 0xAA4, 0x0000005C },
++	{ 0xAB4, 0x00000000 },
++	{ 0xAB8, 0x00000000 },
++	{ 0xABC, 0x00034800 },
++	{ 0x534, 0x40444440 },
++	{ 0x538, 0x44444444 },
++	{ 0x53C, 0x00400444 },
++	{ 0x540, 0x60000000 },
++	{ 0x524, 0x20222220 },
++	{ 0x528, 0x22222222 },
++	{ 0x52C, 0x00200222 },
++	{ 0x530, 0x60000000 },
++	{ 0x544, 0x00000006 },
++	{ 0x614, 0x00000001 },
++	{ 0x534, 0x40444440 },
++	{ 0x538, 0x44444444 },
++	{ 0x53C, 0x00400444 },
++	{ 0x540, 0x60000000 },
++	{ 0x524, 0x20222220 },
++	{ 0x528, 0x22222222 },
++	{ 0x52C, 0x00200222 },
++	{ 0x530, 0x60000000 },
++	{ 0x544, 0x00000006 },
++	{ 0x614, 0x00000001 },
++	{ 0xA00, 0x00004321 },
++	{ 0xA08, 0x00000065 },
++	{ 0xAE0, 0x66543210 },
++	{ 0xAC4, 0x66654321 },
++	{ 0xA10, 0x54321000 },
++	{ 0xA18, 0x66000000 },
++	{ 0x308, 0x4C2D0000 },
++	{ 0xA14, 0x66543210 },
++	{ 0xE4, 0x00010A29 },
++	{ 0xD38, 0x18A618A6 },
++	{ 0xAC8, 0x18A61183 },
++	{ 0xACC, 0x0D690B80 },
++	{ 0xAD0, 0x070804B0 },
++	{ 0xD3C, 0x18A518A5 },
++	{ 0xAD4, 0x18A51182 },
++	{ 0xAD8, 0x0D680B7F },
++	{ 0xADC, 0x070704AF },
++	{ 0x310, 0x00000006 },
++	{ 0xC8, 0x00000002 },
++	{ 0x280, 0x0000407C },
++	{ 0xD6C, 0x00000001 },
++	{ 0x0, 0x6698444B },
++	{ 0x0, 0x6698054B },
++	{ 0xD6C, 0x00000000 },};
 +
 +#define POLL_US				1000
 +#define POLL_TIMEOUT_US			300000
@@ -293,6 +399,48 @@ index 0000000..43e4c8a
 +	.write = req_write,
 +};
 +
++/* Program the vendor's init table and leave the block running. */
++static void dvfsrc_run_init_table(struct mt6873_dvfsrc *d)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(dvfsrc_init_table); i++)
++		dvfsrc_write(d, dvfsrc_init_table[i].offset,
++			      dvfsrc_init_table[i].value);
++
++	dev_info(d->dev, "init table applied (%zu registers), BASIC_CONTROL=0x%08x\n",
++		 ARRAY_SIZE(dvfsrc_init_table),
++		 dvfsrc_read(d, DVFSRC_BASIC_CONTROL));
++}
++
++static ssize_t init_write(struct file *file, const char __user *ubuf,
++			  size_t count, loff_t *ppos)
++{
++	struct mt6873_dvfsrc *d = file->private_data;
++	char buf[8];
++
++	if (!count || count >= sizeof(buf))
++		return -EINVAL;
++	if (copy_from_user(buf, ubuf, count))
++		return -EFAULT;
++
++	dvfsrc_run_init_table(d);
++
++	return count;
++}
++
++static int init_open(struct inode *inode, struct file *file)
++{
++	file->private_data = inode->i_private;
++	return 0;
++}
++
++static const struct file_operations init_fops = {
++	.owner = THIS_MODULE,
++	.open = init_open,
++	.write = init_write,
++};
++
 +/*
 + * Ad-hoc register accessor limited to the DVFSRC block so the request
 + * path can be poked by hand when something does not behave.
@@ -401,6 +549,7 @@ index 0000000..43e4c8a
 +	debugfs_create_file("state", 0444, d->dbg_dir, d, &state_fops);
 +	debugfs_create_file("req", 0200, d->dbg_dir, d, &req_fops);
 +	debugfs_create_file("raw", 0200, d->dbg_dir, d, &raw_fops);
++	debugfs_create_file("init", 0200, d->dbg_dir, d, &init_fops);
 +
 +
 +	return 0;
