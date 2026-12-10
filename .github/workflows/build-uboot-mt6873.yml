@@ -34,16 +34,20 @@ jobs:
             python3-setuptools python3-dev device-tree-compiler
 
       # The checked-out repository already contains a uboot/ directory holding
-      # the board patch, so the upstream tree has to live outside the workspace.
+      # the board support, so the upstream tree has to live outside it.
       - name: Fetch U-Boot
         run: |
           git clone --depth 1 --branch "$UBOOT_REF" \
             https://github.com/u-boot/u-boot.git "$RUNNER_TEMP/uboot-src"
+          git -C "$RUNNER_TEMP/uboot-src" log -1 --format='%H %ad' --date=iso
 
-      - name: Apply MT6873 board support
+      # Upstream keeps moving the registration points around, so the board
+      # files are copied in and the anchors are patched by an idempotent
+      # script rather than by a line-numbered diff.
+      - name: Install MT6873 board support
         run: |
-          git -C "$RUNNER_TEMP/uboot-src" apply --whitespace=nowarn \
-            "$GITHUB_WORKSPACE/uboot/0001-arm-mediatek-add-mt6873-atom-board.patch"
+          chmod +x uboot/register-mt6873.sh
+          uboot/register-mt6873.sh "$RUNNER_TEMP/uboot-src" "$PWD/uboot/overlay"
           git -C "$RUNNER_TEMP/uboot-src" status --short
 
       - name: Configure
@@ -52,7 +56,7 @@ jobs:
           make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- mt6873_atom_defconfig
           make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           echo "--- key symbols ---"
-          grep -E '^(CONFIG_TARGET_MT6873|CONFIG_SYS_BOARD|CONFIG_SYS_CONFIG_NAME|CONFIG_DEFAULT_DEVICE_TREE|CONFIG_UFS_MEDIATEK|CONFIG_MTK_SERIAL)=' .config || true
+          grep -E '^(CONFIG_TARGET_MT6873|CONFIG_SYS_BOARD|CONFIG_SYS_CONFIG_NAME|CONFIG_DEFAULT_DEVICE_TREE|CONFIG_UFS|CONFIG_UFS_MEDIATEK|CONFIG_MTK_SERIAL|CONFIG_DM_REGULATOR_MT6359)=' .config || true
           grep -q '^CONFIG_TARGET_MT6873=y$' .config
           grep -q '^CONFIG_SYS_BOARD="mt6873"$' .config
 
@@ -68,6 +72,7 @@ jobs:
           fi
 
       - name: Collect outputs
+        if: always()
         run: |
           mkdir -p out
           SRC="$RUNNER_TEMP/uboot-src"
@@ -76,6 +81,7 @@ jobs:
           done
           cp "$SRC/.config" out/config.txt 2>/dev/null || true
           cp "$SRC/build-uboot.log" out/ 2>/dev/null || true
+          cp "$SRC/arch/arm/dts/mt6873-atom.dtb" out/ 2>/dev/null || true
           ls -la out/
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
