@@ -1,0 +1,83 @@
+name: Build U-Boot (MT6873 atom)
+
+on:
+  workflow_dispatch:
+    inputs:
+      uboot_ref:
+        description: U-Boot ref (branch or tag)
+        required: true
+        default: master
+  push:
+    branches:
+      - ci/iommu-dma-v130
+    paths:
+      - 'uboot/**'
+      - '.github/workflows/build-uboot-mt6873.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UBOOT_REF: ${{ github.event.inputs.uboot_ref || 'master' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross compiler and dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            gcc-aarch64-linux-gnu bc bison flex libssl-dev swig \
+            python3-setuptools python3-dev device-tree-compiler
+
+      - name: Fetch U-Boot
+        run: |
+          git clone --depth 1 --branch "$UBOOT_REF" \
+            https://github.com/u-boot/u-boot.git uboot
+
+      - name: Apply MT6873 board support
+        run: |
+          git -C uboot apply --whitespace=nowarn "$GITHUB_WORKSPACE/uboot/0001-arm-mediatek-add-mt6873-atom-board.patch"
+          git -C uboot status --short
+
+      - name: Configure
+        run: |
+          cd uboot
+          make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- mt6873_atom_defconfig
+          make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          grep -q '^CONFIG_TARGET_MT6873=y$' .config
+          grep -q '^CONFIG_SYS_BOARD="mt6873"$' .config
+
+      - name: Build
+        run: |
+          cd uboot
+          set -o pipefail
+          make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" 2>&1 | tee build-uboot.log
+          if grep -Eiq '(^|: )(warning|error):' build-uboot.log; then
+            echo '[FATAL] compiler warning or error found'
+            grep -Ei '(^|: )(warning|error):' build-uboot.log | head -40
+            exit 1
+          fi
+
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          cp uboot/u-boot.bin out/ 2>/dev/null || true
+          cp uboot/u-boot.bin.gz out/ 2>/dev/null || true
+          cp uboot/u-boot out/ 2>/dev/null || true
+          cp uboot/.config out/config.txt
+          cp uboot/arch/arm/dts/mt6873-atom.dtb out/ 2>/dev/null || true
+          cp uboot/build-uboot.log out/ 2>/dev/null || true
+          ls -la out/
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Upload build outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uboot-mt6873-atom
+          path: out/
+          retention-days: 14
