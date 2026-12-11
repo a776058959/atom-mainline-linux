@@ -69,8 +69,8 @@ DECLARE_GLOBAL_DATA_PTR;
  * 4352-byte line are touched, and the row cursor follows the real pitch.
  *
  * writel() is used rather than a 32-bit memset: U-Boot has no memset32(), and
- * the framebuffer is outside the initial MMU mapping so the access must go
- * through the same path the video drivers use.
+ * the framebuffer must be written through the same accessor the video drivers
+ * use so the store ordering stays sane.
  */
 static void atom_fb_band(int y_start, int y_end, u32 colour)
 {
@@ -86,14 +86,37 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
 }
 
 /*
- * Runs from init_sequence_f before any driver model device exists.  Three
- * stacked bands make the result unambiguous at a glance:
+ * Progress markers.  Each board hook paints the next slot with green once it
+ * is reached, so a hang leaves the last reached slot visible on the panel and
+ * no serial port or host tooling is needed to read the result.
  *
- *   red   on top    -> framebuffer writable and origin at the top
- *   green  middle   -> channel order correct
- *   blue   bottom   -> full height reachable
+ * Slot 1 sits at y=150 and each slot is 50 px tall, well away from the band
+ * edges so the markers never get confused with the colour bands themselves.
  *
- * A white corner block pins down which corner is (0,0).
+ * This is deliberately exported (no static) so board/mediatek/mt6873 can call
+ * it after relocation.
+ */
+void atom_mark(int slot, u32 colour)
+{
+	int y0 = 150 + slot * 50;
+	int y, x;
+
+	for (y = y0; y < y0 + 38; y++) {
+		void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
+						      (ulong)y * ATOM_FB_PITCH);
+
+		for (x = 64; x < 64 + 160; x++)
+			writel(colour, line + x * 4);
+	}
+}
+
+/*
+ * Runs from init_sequence_f before any driver model device exists.
+ *
+ * Painting the bands proves the framebuffer is still live after LK's handover
+ * and that this hook actually executes.  The green slot marker at the bottom
+ * is the first of a series: each later board hook paints the next slot, so a
+ * hang leaves the screen showing exactly how far execution got.
  */
 int board_early_init_f(void)
 {
@@ -115,6 +138,9 @@ int board_early_init_f(void)
 				writel(ATOM_COL_WHITE, line + x * 4);
 		}
 	}
+
+	/* Slot 1: this hook ran.  Anything after here is post-relocation. */
+	atom_mark(1, ATOM_COL_GREEN);
 
 	return 0;
 }
