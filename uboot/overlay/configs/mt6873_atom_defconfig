@@ -75,7 +75,15 @@ CONFIG_USB_FUNCTION_ACM=y
 CONFIG_CIRCBUF=y
 CONFIG_SYS_STDIO_DEREGISTER=y
 CONFIG_SYS_CONSOLE_IS_IN_ENV=y
+# Comma-separated stdout like "serial,usbacm" needs the mux; without it
+# console_init_r can only bind one device and a failing gadget leaves the
+# board silent.
+CONFIG_CONSOLE_MUX=y
 CONFIG_CMD_CONSOLE=y
+# Point at the board env file explicitly (qcom-phone does the same); relying
+# on the implicit board/<board>.env lookup silently loses stdout settings.
+CONFIG_ENV_USE_DEFAULT_ENV_TEXT_FILE=y
+CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="board/mediatek/mt6873/mt6873.env"
 # CONFIG_SCSI is not set
 CONFIG_WDT=y
 CONFIG_WDT_MTK=y
