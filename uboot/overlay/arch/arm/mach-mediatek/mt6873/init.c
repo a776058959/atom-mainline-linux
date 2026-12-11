@@ -146,14 +146,14 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
  */
 void atom_mark(int slot, u32 colour)
 {
-	int y0 = 200 + slot * 100;
+	int y0 = 160 + slot * 90;
 	int y, x;
 
-	for (y = y0; y < y0 + 80; y++) {
+	for (y = y0; y < y0 + 60; y++) {
 		void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
 						      (ulong)y * ATOM_FB_PITCH);
 
-		for (x = 100; x < 100 + 400; x++)
+		for (x = 64; x < 64 + 200; x++)
 			writel(colour, line + x * 4);
 	}
 }
