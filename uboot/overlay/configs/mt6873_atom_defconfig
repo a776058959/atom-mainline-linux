@@ -60,8 +60,8 @@ CONFIG_USB=y
 CONFIG_DM_USB_GADGET=y
 CONFIG_USB_MTU3=y
 CONFIG_USB_GADGET=y
-CONFIG_USB_GADGET_VENDOR_NUM=0x0e8d
-CONFIG_USB_GADGET_PRODUCT_NUM=0x201c
+CONFIG_USB_GADGET_VENDOR_NUM=0x1d6b
+CONFIG_USB_GADGET_PRODUCT_NUM=0x0104
 # CONFIG_USB_ETHER is not set
 
 # There is no physical UART header on this phone, so the only way to see
@@ -79,6 +79,7 @@ CONFIG_CMD_CONSOLE=y
 # CONFIG_SCSI is not set
 CONFIG_WDT=y
 CONFIG_WDT_MTK=y
+# CONFIG_WATCHDOG_AUTOSTART is not set
 
 # Storage: the MediaTek UFS driver calls into the secure monitor through
 # __arm_smccc_smc, which U-Boot cannot link unless ATF provides the SIP
