@@ -2,15 +2,14 @@
 /*
  * MediaTek MT6873 (Dimensity 820) / MT6875 platform setup.
  *
- * LK hands over to this payload already on EL2 with AP UART0 running at 921600,
- * which is how the bootloader prints its own log.  That makes the UART the
- * cheapest liveness probe available: if the bytes below ever reach the host,
- * the payload started executing on hardware.
+ * LK hands over to this payload already on EL2 with the display fully running:
+ * the panel (s6e8fc01) is in DSI video mode, the OVL layers are enabled and the
+ * framebuffer is reserved across the handover.  That makes the LCD the cheapest
+ * liveness probe available, and unlike the UART it needs no host-side tooling.
  *
- * Everything here is deliberately dependency-free.  The previous attempts at
- * this board produced no output at all and no clue where execution stopped, so
- * the first priority is a probe that cannot fail silently because some driver
- * model, clock or pinctrl piece was not ready yet.
+ * The bytes below paint colour bands into LK's framebuffer.  Nothing here
+ * touches a clock, a PHY, a power domain or the driver model, so the paint
+ * either lands or it does not -- and either answer is useful.
  */
 
 #include <clk.h>
@@ -43,45 +42,80 @@ DECLARE_GLOBAL_DATA_PTR;
 #define ATOM_RAM_TOP_LIMIT	0x46000000ULL
 
 /*
- * AP UART0, already initialised and clocked by LK.  Registers are 32-bit wide
- * (see struct mtk_serial_regs in drivers/serial/serial_mtk.c), so the offsets
- * below are the byte offsets rather than the 16550 byte register numbers.
+ * Display, as reported by LK in its own log:
+ *
+ *   [LK_DDP/OVL]ovl1, layer=0, en=1, addr=0x7ae10000, pitch=4352,
+ *                fmt=eBGRA8888, dst(0, 0, 1080, 2400)
+ *   mblock_reserve-R start: 0x7ae10000, sz: 0x1df0000 map:1 name:framebuffer
+ *
+ * The pitch is 4352 bytes, not 1080*4 = 4320: the stride is padded to 1088
+ * pixels.  Using 4320 would skew the image, so the padded value is what the
+ * paint below uses.
  */
-#define ATOM_UART0_BASE		0x11002000
-#define ATOM_UART_THR		0x00
-#define ATOM_UART_LSR		0x14
-#define ATOM_UART_LSR_THRE	0x20
+#define ATOM_FB_ADDR		0x7AE10000UL
+#define ATOM_FB_PITCH		4352
+#define ATOM_FB_WIDTH		1080
+#define ATOM_FB_HEIGHT		2400
 
-static void atom_putc_raw(char c)
+/* eBGRA8888 in little-endian memory is 0xAARRGGBB through a 32-bit write. */
+#define ATOM_COL_RED		0xFFFF0000
+#define ATOM_COL_GREEN		0xFF00FF00
+#define ATOM_COL_BLUE		0xFF0000FF
+#define ATOM_COL_WHITE		0xFFFFFFFF
+#define ATOM_COL_BLACK		0xFF000000
+
+/*
+ * Paint one horizontal band.  Only the visible 1080 pixels of each padded
+ * 4352-byte line are touched, and the row cursor follows the real pitch.
+ *
+ * writel() is used rather than a 32-bit memset: U-Boot has no memset32(), and
+ * the framebuffer is outside the initial MMU mapping so the access must go
+ * through the same path the video drivers use.
+ */
+static void atom_fb_band(int y_start, int y_end, u32 colour)
 {
-	void __iomem *uart = (void __iomem *)ATOM_UART0_BASE;
-	int guard = 100000;
+	int y, x;
 
-	while (!(readl(uart + ATOM_UART_LSR) & ATOM_UART_LSR_THRE)) {
-		if (!--guard)
-			return;
-	}
-	writel((u32)c, uart + ATOM_UART_THR);
-}
+	for (y = y_start; y < y_end; y++) {
+		void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
+						      (ulong)y * ATOM_FB_PITCH);
 
-static void atom_puts_raw(const char *s)
-{
-	while (*s) {
-		if (*s == '\n')
-			atom_putc_raw('\r');
-		atom_putc_raw(*s++);
+		for (x = 0; x < ATOM_FB_WIDTH; x++)
+			writel(colour, line + x * 4);
 	}
 }
 
 /*
- * Runs from init_sequence_f very early, well before console_init_r() can bring
- * up the driver-model serial port.  Printing here splits the failure space in
- * two: if these bytes arrive, the payload is executing and any later silence is
- * a driver problem; if they do not, execution died before the board code.
+ * Runs from init_sequence_f before any driver model device exists.  Three
+ * stacked bands make the result unambiguous at a glance:
+ *
+ *   red   on top    -> framebuffer writable and origin at the top
+ *   green  middle   -> channel order correct
+ *   blue   bottom   -> full height reachable
+ *
+ * A white corner block pins down which corner is (0,0).
  */
 int board_early_init_f(void)
 {
-	atom_puts_raw("\n[atom] uboot alive, early uart ok\n");
+	int third = ATOM_FB_HEIGHT / 3;
+
+	atom_fb_band(0, third, ATOM_COL_RED);
+	atom_fb_band(third, third * 2, ATOM_COL_GREEN);
+	atom_fb_band(third * 2, ATOM_FB_HEIGHT, ATOM_COL_BLUE);
+
+	/* 120x120 white block in the top-left corner, on top of the red band. */
+	{
+		int y, x;
+
+		for (y = 0; y < 120; y++) {
+			void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
+							      (ulong)y * ATOM_FB_PITCH);
+
+			for (x = 0; x < 120; x++)
+				writel(ATOM_COL_WHITE, line + x * 4);
+		}
+	}
+
 	return 0;
 }
 
