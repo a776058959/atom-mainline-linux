@@ -52,6 +52,16 @@ void atom_mark(int slot, u32 colour);
  *
  * The marker stays so this stage remains observable.
  */
+/* eBGRA8888 in little-endian memory is 0xAARRGGBB through a 32-bit write. */
+#define ATOM_COL_RED		0xFFFF0000
+#define ATOM_COL_GREEN		0xFF00FF00
+#define ATOM_COL_BLUE		0xFF0000FF
+#define ATOM_COL_WHITE		0xFFFFFFFF
+#define ATOM_COL_BLACK		0xFF000000
+#define ATOM_COL_CYAN		0xFF00FFFF
+#define ATOM_COL_YELLOW		0xFFFFFF00
+#define ATOM_COL_MAGENTA	0xFFFF00FF
+
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
 	atom_mark(5, ATOM_COL_BLUE);
@@ -74,16 +84,6 @@ phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 #define ATOM_FB_PITCH		4352
 #define ATOM_FB_WIDTH		1080
 #define ATOM_FB_HEIGHT		2400
-
-/* eBGRA8888 in little-endian memory is 0xAARRGGBB through a 32-bit write. */
-#define ATOM_COL_RED		0xFFFF0000
-#define ATOM_COL_GREEN		0xFF00FF00
-#define ATOM_COL_BLUE		0xFF0000FF
-#define ATOM_COL_WHITE		0xFFFFFFFF
-#define ATOM_COL_BLACK		0xFF000000
-#define ATOM_COL_CYAN		0xFF00FFFF
-#define ATOM_COL_YELLOW		0xFFFFFF00
-#define ATOM_COL_MAGENTA	0xFFFF00FF
 
 /*
  * Stage markers, in execution order along init_sequence_f and init_sequence_r:
