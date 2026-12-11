@@ -260,6 +260,7 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
 	}
 }
 
+
 /*
  * Progress markers.  Each board hook paints its own slot once reached, so a
  * hang leaves the last reached stage visible on the panel and no serial port
@@ -352,6 +353,85 @@ static void atom_glyph(int x0, int y0, char c, u32 colour)
 		}
 	}
 }
+
+/*
+ * Single-number progress display.
+ *
+ * Called from the global INITCALL macro with the source line of each initcall.
+ * Shows one big decimal number in the middle of the panel, overwriting the
+ * previous one, so the user only has to report a single number.  The number is
+ * the source line in board_f.c (4 digits, init_sequence_f) or board_r.c
+ * (3 digits, initcall_run_r), giving an exact mapping to the initcall that hung.
+ *
+ * Reads no gd and uses no malloc -- safe in every initcall, before and after
+ * relocation.  Only writes to the compile-time framebuffer address.
+ */
+#define ATOM_STEP_SCALE	10
+#define ATOM_STEP_W	(8 * ATOM_STEP_SCALE)
+#define ATOM_STEP_H	(8 * ATOM_STEP_SCALE)
+
+/* draw one glyph at an arbitrary scale (atom_glyph is fixed at 4) */
+static void atom_glyph_big(int x0, int y0, char c, int scale, u32 colour)
+{
+	const u8 *bits = atom_font8[atom_font_lookup(c)];
+	int row, col, dy, dx;
+
+	for (row = 0; row < 8; row++) {
+		u8 mask = bits[row];
+
+		if (!mask)
+			continue;
+		for (col = 0; col < 8; col++) {
+			if (!(mask & (0x80 >> col)))
+				continue;
+			for (dy = 0; dy < scale; dy++) {
+				void __iomem *line =
+					(void __iomem *)(ATOM_FB_ADDR +
+					(ulong)(y0 + row * scale + dy) * ATOM_FB_PITCH);
+				for (dx = 0; dx < scale; dx++)
+					writel(colour, line + (x0 + col * scale + dx) * 4);
+			}
+		}
+	}
+}
+
+void atom_step(int line)
+{
+	char buf[8];
+	int n = 0, i;
+	int x, total_w;
+	int y = 900;
+	int v = line;
+
+	/* clear a wide black strip for the digits */
+	for (i = 0; i < 4; i++) {
+		int yy;
+		for (yy = y; yy < y + ATOM_STEP_H; yy++) {
+			void __iomem *l = (void __iomem *)(ATOM_FB_ADDR +
+						(ulong)yy * ATOM_FB_PITCH);
+			int xx;
+			for (xx = 100; xx < 980; xx++)
+				writel(ATOM_COL_BLACK, l + xx * 4);
+		}
+	}
+
+	if (v == 0) {
+		buf[n++] = '0';
+	} else {
+		while (v) {
+			buf[n++] = '0' + (v % 10);
+			v /= 10;
+		}
+	}
+	/* reverse into display order */
+	total_w = n * ATOM_STEP_W;
+	x = 540 - total_w / 2;
+	for (i = n - 1; i >= 0; i--) {
+		atom_glyph_big(x, y, buf[i], ATOM_STEP_SCALE, ATOM_COL_GREEN);
+		x += ATOM_STEP_W;
+	}
+}
+
 
 
 /*
