@@ -329,7 +329,7 @@ static void atom_glyph(int x0, int y0, char c, u32 colour)
  */
 #define ATOM_LOGBUF_BASE	0x7FFBF000UL
 #define ATOM_LOGBUF_SIZE	0x40000UL
-#define ATOM_LOGBUF_OFF		0x30000UL
+#define ATOM_LOGBUF_OFF		0xB200UL
 
 static char *atom_buf_ptr;
 
