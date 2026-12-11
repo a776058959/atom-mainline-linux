@@ -31,6 +31,7 @@
 
 /* Implemented in arch/arm/mach-mediatek/mt6873/init.c */
 void atom_mark(int slot, u32 colour);
+void atom_print(int line, const char *tag, u64 value);
 
 /*
  * Fires from INITCALL_EVT(EVT_MISC_INIT_F) in init_sequence_f, which sits just
@@ -47,6 +48,20 @@ static int atom_misc_init_f(void)
 }
 EVENT_SPY_SIMPLE(EVT_MISC_INIT_F, atom_misc_init_f);
 
+/*
+ * Fires from drivers/core/root.c once dm_init_and_scan() has finished, i.e.
+ * inside initr_dm() and before dm_autoprobe() runs.  board_init sits after
+ * initr_dm in init_sequence_r, so this marker separates "scan hung" from
+ * "autoprobe hung" -- the two halves of initr_dm.
+ */
+static int atom_dm_post_init_r(void)
+{
+	atom_mark(8, ATOM_COL_CYAN);
+	atom_print(6, "dm scan", 1);
+	return 0;
+}
+EVENT_SPY_SIMPLE(EVT_DM_POST_INIT_R, atom_dm_post_init_r);
+
 int board_init(void)
 {
 	/*
@@ -55,6 +70,7 @@ int board_init(void)
 	 * completed and any later silence is a driver problem.
 	 */
 	atom_mark(6, ATOM_COL_WHITE);
+	atom_print(7, "boardinit", 1);
 
 	return 0;
 }
