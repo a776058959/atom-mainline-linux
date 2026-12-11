@@ -173,14 +173,34 @@ int board_postclk_init(void)
 	return 0;
 }
 
+/*
+ * Called from setup_ram_config(), which runs after dram_init() and before
+ * setup_dest_addr().  A blue marker therefore proves DRAM decoding worked and
+ * the failure is inside the relocation itself.
+ *
+ * The cast to phys_addr_t keeps min() on a single type: gd->ram_top is a
+ * phys_addr_t while ATOM_RAM_TOP_LIMIT is a ULL literal, and mixing the two
+ * in min() is needless risk on a path with no console to report errors.
+ */
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
-	return min(gd->ram_top, ATOM_RAM_TOP_LIMIT);
+	atom_mark(5, ATOM_COL_BLUE);
+
+	return min(gd->ram_top, (phys_addr_t)ATOM_RAM_TOP_LIMIT);
 }
 
 int dram_init(void)
 {
-	return fdtdec_setup_mem_size_base();
+	int ret = fdtdec_setup_mem_size_base();
+
+	/*
+	 * Slot 3 (white) if the memory node decoded, slot 4 (magenta) if it
+	 * did not.  Without this the only symptom of a bad /memory node is a
+	 * silent hang further down.
+	 */
+	atom_mark(ret ? 4 : 3, ret ? ATOM_COL_MAGENTA : ATOM_COL_WHITE);
+
+	return ret;
 }
 
 void reset_cpu(void)
