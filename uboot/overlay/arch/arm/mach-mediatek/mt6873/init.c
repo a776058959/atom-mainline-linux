@@ -29,6 +29,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 /* Defined further down; used by the early ram_top probe. */
 void atom_mark(int slot, u32 colour);
+void atom_print(int line, const char *tag, u64 value);
 
 /*
  * ramoops-backed log.
@@ -146,6 +147,9 @@ void atom_log(const char *tag, u64 value)
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
 	atom_mark(5, ATOM_COL_ORANGE);
+	atom_print(2, "top", (u64)gd->ram_top);
+	atom_print(3, "base", (u64)gd->ram_base);
+	atom_print(4, "size", (u64)gd->ram_size);
 	atom_log("ram_top", (u64)gd->ram_top);
 	atom_log("ram_base", (u64)gd->ram_base);
 	atom_log("ram_size", (u64)gd->ram_size);
@@ -215,6 +219,126 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
  * table in atom_mark_slot() below.  Exported (no static) so
  * board/mediatek/mt6873 can call it after relocation.
  */
+
+/*
+ * On-screen text.
+ *
+ * expdb is LK-exclusive (a full 20 MiB dump after a boot holds no "[atom]",
+ * "uboot alive" or "DRAM:"), the ramoops console area gets overwritten by the
+ * kernel ring buffer on every boot (tried it: the file grew to 264929 bytes
+ * and held zero UBOOT lines), and there is no UART header.  So the panel
+ * renders text and prints real values instead of marker colours.
+ *
+ * A 21-glyph 8x8 font covers hex digits plus 'x', '=', '.', '-' and space.
+ * Each glyph is drawn 4x scaled.
+ */
+static const u8 atom_font8[21][8] = {
+	{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* space */
+	{ 0x00, 0x00, 0x00, 0x7e, 0x00, 0x00, 0x00, 0x00 }, /* - */
+	{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00 }, /* . */
+	{ 0x3c, 0x66, 0x6e, 0x76, 0x66, 0x66, 0x3c, 0x00 }, /* 0 */
+	{ 0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x7e, 0x00 }, /* 1 */
+	{ 0x3c, 0x66, 0x06, 0x0c, 0x18, 0x30, 0x7e, 0x00 }, /* 2 */
+	{ 0x3c, 0x66, 0x06, 0x1c, 0x06, 0x66, 0x3c, 0x00 }, /* 3 */
+	{ 0x0c, 0x1c, 0x3c, 0x6c, 0x7e, 0x0c, 0x0c, 0x00 }, /* 4 */
+	{ 0x7e, 0x60, 0x7c, 0x06, 0x06, 0x66, 0x3c, 0x00 }, /* 5 */
+	{ 0x1c, 0x30, 0x60, 0x7c, 0x66, 0x66, 0x3c, 0x00 }, /* 6 */
+	{ 0x7e, 0x66, 0x0c, 0x18, 0x18, 0x18, 0x18, 0x00 }, /* 7 */
+	{ 0x3c, 0x66, 0x66, 0x3c, 0x66, 0x66, 0x3c, 0x00 }, /* 8 */
+	{ 0x3c, 0x66, 0x66, 0x3e, 0x06, 0x0c, 0x38, 0x00 }, /* 9 */
+	{ 0x00, 0x00, 0x7e, 0x00, 0x7e, 0x00, 0x00, 0x00 }, /* = */
+	{ 0x18, 0x3c, 0x66, 0x66, 0x7e, 0x66, 0x66, 0x00 }, /* A */
+	{ 0x7c, 0x66, 0x66, 0x7c, 0x66, 0x66, 0x7c, 0x00 }, /* B */
+	{ 0x3c, 0x66, 0x60, 0x60, 0x60, 0x66, 0x3c, 0x00 }, /* C */
+	{ 0x78, 0x6c, 0x66, 0x66, 0x66, 0x6c, 0x78, 0x00 }, /* D */
+	{ 0x7e, 0x60, 0x60, 0x7c, 0x60, 0x60, 0x7e, 0x00 }, /* E */
+	{ 0x7e, 0x60, 0x60, 0x7c, 0x60, 0x60, 0x60, 0x00 }, /* F */
+	{ 0x66, 0x66, 0x3c, 0x18, 0x3c, 0x66, 0x66, 0x00 }, /* X */
+};
+
+static const char atom_font_idx[] = " -.0123456789=ABCDEFX";
+
+#define ATOM_GLYPH_SCALE	4
+#define ATOM_GLYPH_W		(8 * ATOM_GLYPH_SCALE)
+
+static int atom_font_lookup(char c)
+{
+	int i;
+
+	if (c >= 'a' && c <= 'f')
+		c -= 'a' - 'A';
+	for (i = 0; atom_font_idx[i]; i++)
+		if (atom_font_idx[i] == c)
+			return i;
+	return 0;
+}
+
+static void atom_glyph(int x0, int y0, char c, u32 colour)
+{
+	const u8 *bits = atom_font8[atom_font_lookup(c)];
+	int row, col, dy, dx;
+
+	for (row = 0; row < 8; row++) {
+		u8 mask = bits[row];
+
+		if (!mask)
+			continue;
+		for (col = 0; col < 8; col++) {
+			if (!(mask & (0x80 >> col)))
+				continue;
+			for (dy = 0; dy < ATOM_GLYPH_SCALE; dy++) {
+				void __iomem *line =
+					(void __iomem *)(ATOM_FB_ADDR +
+					(ulong)(y0 + row * ATOM_GLYPH_SCALE + dy) *
+					ATOM_FB_PITCH);
+
+				for (dx = 0; dx < ATOM_GLYPH_SCALE; dx++)
+					writel(colour, line +
+					       (x0 + col * ATOM_GLYPH_SCALE + dx) * 4);
+			}
+		}
+	}
+}
+
+/*
+ * Print "<tag> = 0x<hex>" on one screen line.  Lines start at y=1000, below
+ * the marker column, so markers and values are both readable.
+ */
+void atom_print(int line, const char *tag, u64 value)
+{
+	static const char digits[] = "0123456789ABCDEF";
+	int x = 40;
+	int y = 1000 + line * 40;
+	char buf[16];
+	int n = 0, i;
+
+	while (*tag) {
+		atom_glyph(x, y, *tag++, ATOM_COL_YELLOW);
+		x += ATOM_GLYPH_W;
+	}
+
+	atom_glyph(x, y, '=', ATOM_COL_YELLOW);
+	x += ATOM_GLYPH_W;
+	atom_glyph(x, y, '0', ATOM_COL_YELLOW);
+	x += ATOM_GLYPH_W;
+	atom_glyph(x, y, 'x', ATOM_COL_YELLOW);
+	x += ATOM_GLYPH_W;
+
+	if (!value) {
+		atom_glyph(x, y, '0', ATOM_COL_WHITE);
+		return;
+	}
+
+	while (value) {
+		buf[n++] = digits[value & 0xf];
+		value >>= 4;
+	}
+	for (i = n - 1; i >= 0; i--) {
+		atom_glyph(x, y, buf[i], ATOM_COL_WHITE);
+		x += ATOM_GLYPH_W;
+	}
+}
+
 /*
  * Progress markers.  Each board hook paints its own slot once reached, so a
  * hang leaves the last reached stage visible on the panel and no serial port
@@ -255,6 +379,7 @@ int board_early_init_f(void)
 
 	/* Slot 0: this hook ran.  Everything below is later in the sequence. */
 	atom_mark(0, ATOM_COL_GREEN);
+	atom_print(0, "gd", (u64)(ulong)gd);
 	atom_log("early_f gd", (u64)(ulong)gd);
 
 	return 0;
@@ -267,6 +392,7 @@ int board_early_init_f(void)
 int board_postclk_init(void)
 {
 	atom_mark(1, ATOM_COL_CYAN);
+	atom_print(1, "top", (u64)gd->ram_top);
 	atom_log("postclk", (u64)gd->ram_top);
 
 	return 0;
@@ -282,6 +408,7 @@ int dram_init(void)
 	 * silent hang further down.
 	 */
 	atom_mark(ret ? 4 : 3, ret ? ATOM_COL_MAGENTA : ATOM_COL_WHITE);
+	atom_print(5, "dram", (u64)(s64)ret);
 	atom_log("dram_ret", (u64)(s64)ret);
 
 	return ret;
