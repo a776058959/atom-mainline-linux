@@ -88,6 +88,22 @@ int clear_bss(void)
 }
 
 /*
+ * A/B probe: enable_caches() is __weak in arch/arm/cpu/armv8/cache_v8.c, and
+ * initr_caches() is the first board_r initcall that touches the MMU.  The DDR
+ * map is 7 GiB (CONFIG_MTK_MEM_MAP_DDR_SIZE=0x1c0000000) needing ~28 KiB of
+ * translation tables, but PGTABLE_SIZE reserves only 16 KiB -- dcache_enable
+ * would write past the reserved TLB block.
+ *
+ * For this build, override it to just paint slot 14 and NOT enable caches.
+ * If board_init (slot 6) now appears, the cache/MMU setup is the fault.
+ */
+void enable_caches(void)
+{
+	atom_mark(14, ATOM_COL_RED);
+	atom_print(12, "caches", 1);
+}
+
+/*
  * Fires from drivers/core/root.c once dm_init_and_scan() has finished, i.e.
  * inside initr_dm() and before dm_autoprobe() runs.  board_init sits after
  * initr_dm in init_sequence_r, so this marker separates "scan hung" from
