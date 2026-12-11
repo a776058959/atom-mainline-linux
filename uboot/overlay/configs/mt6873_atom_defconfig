@@ -13,6 +13,9 @@ CONFIG_OF_LIBFDT_OVERLAY=y
 CONFIG_TARGET_MT6873=y
 # Needed so board_early_init_f() runs before any driver model setup.
 CONFIG_BOARD_EARLY_INIT_F=y
+# Extra probe points so a hang leaves a marker on the panel.
+CONFIG_BOARD_POSTCLK_INIT=y
+CONFIG_BOARD_EARLY_INIT_R=y
 # LK loads its payload at 0x40080000 and reports 6 GiB of DRAM from
 # 0x40000000 across the 4 GiB boundary.  Keep the kernel copy address well
 # clear of the LK window but still inside the lower bank.
