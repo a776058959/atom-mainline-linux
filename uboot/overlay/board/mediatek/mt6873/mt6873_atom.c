@@ -34,8 +34,11 @@ void atom_mark(int slot, u32 colour);
  * Fires from INITCALL_EVT(EVT_MISC_INIT_F) in init_sequence_f, which sits
  * around dram_init.  A yellow marker therefore means RAM setup was reached,
  * and anything missing after it points at the relocation itself.
+ *
+ * EVENT_SPY_SIMPLE takes a no-argument callback (struct evspy_info_simple);
+ * the (ctx, ev) form belongs to EVENT_SPY_FULL.
  */
-static int atom_misc_init_f(void *ctx, struct event *ev)
+static int atom_misc_init_f(void)
 {
 	atom_mark(2, ATOM_COL_YELLOW);
 	return 0;
