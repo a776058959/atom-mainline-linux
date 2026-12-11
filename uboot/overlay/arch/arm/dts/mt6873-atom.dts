@@ -80,13 +80,20 @@
 	status = "okay";
 };
 
+/*
+ * USB stays disabled for now.  initr_dm() probes every enabled node before
+ * board_init() runs, and the MTU3 + TPHY pair needs clocks and a power domain
+ * that are not set up yet -- a probe that hangs there stops the boot before
+ * the board_init marker is ever painted.  Re-enable once the clock and
+ * power-domain plumbing is in place.
+ */
 &usb {
 	mediatek,force-vbus;
 	maximum-speed = "high-speed";
 	dr_mode = "peripheral";
-	status = "okay";
+	status = "disabled";
 };
 
 &u3phy {
-	status = "okay";
+	status = "disabled";
 };
