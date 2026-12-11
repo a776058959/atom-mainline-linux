@@ -24,6 +24,7 @@
 
 #include <dm.h>
 #include <dm/uclass.h>
+#include <dm/uclass-internal.h>
 #include <dm/device-internal.h>
 #include <event.h>
 
@@ -158,16 +159,24 @@ int board_early_init_r(void)
 	 */
 	{
 		struct udevice *nopdev = NULL;
-		int nret = uclass_get_device_by_name(UCLASS_NOP,
-						    "usb@11201000", &nopdev);
+		int fret;
+
+		/*
+		 * uclass_get_device_by_name() probes as a side effect, so its
+		 * -19 could be "not bound" OR "mtu3_probe failed".  Use the
+		 * non-probing find instead: 0 + nopdev means bound.
+		 */
+		fret = uclass_find_device_by_name(UCLASS_NOP,
+						  "usb@11201000", &nopdev);
+		atom_print(15, "sbnd", fret ? (u64)(s64)fret : (nopdev ? 1 : 0));
+		if (nopdev)
+			atom_print(16, "sprb", (u64)(s64)device_probe(nopdev));
 
 		/* no probe: NULL means the peripheral child was never bound */
 		udc = uclass_try_first_device(UCLASS_USB_GADGET_GENERIC);
-
-		atom_print(15, "nop", (u64)(s64)nret);
-		atom_print(16, "dev", udc ? 1 : 0);
+		atom_print(17, "dev", udc ? 1 : 0);
 		if (udc)
-			atom_print(17, "prb", (u64)(s64)device_probe(udc));
+			atom_print(18, "prb", (u64)(s64)device_probe(udc));
 	}
 
 	return 0;
