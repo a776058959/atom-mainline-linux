@@ -59,6 +59,9 @@ CONFIG_MTK_SERIAL=y
 CONFIG_USB=y
 CONFIG_DM_USB_GADGET=y
 CONFIG_USB_MTU3=y
+# MTU3 needs its T-PHY probed first; without this the UDC uclass is empty
+# and no CDC-ACM console can enumerate (both uclasses returned -ENODEV).
+CONFIG_PHY_MTK_TPHY=y
 CONFIG_USB_GADGET=y
 CONFIG_USB_GADGET_VENDOR_NUM=0x1d6b
 CONFIG_USB_GADGET_PRODUCT_NUM=0x0104
