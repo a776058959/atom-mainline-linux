@@ -58,6 +58,14 @@ CONFIG_USB_GADGET=y
 CONFIG_USB_GADGET_VENDOR_NUM=0x0e8d
 CONFIG_USB_GADGET_PRODUCT_NUM=0x201c
 CONFIG_USB_ETHER=y
+
+# There is no physical UART header on this phone, so the only way to see
+# U-Boot talk is the CDC-ACM gadget: f_acm.c registers a stdio device named
+# "usbacm" (common/stdio.c:342 calls drv_usbacm_init), and consoles are then
+# picked from the environment.  librem5 uses the same approach.
+CONFIG_USB_FUNCTION_ACM=y
+CONFIG_SYS_CONSOLE_IS_IN_ENV=y
+CONFIG_CMD_CONSOLE=y
 # CONFIG_SCSI is not set
 CONFIG_WDT=y
 CONFIG_WDT_MTK=y
