@@ -138,8 +138,8 @@ int board_early_init_r(void)
 	 *   ucls  return of uclass_first_device(UCLASS_USB_GADGET_GENERIC)
 	 *   phy   return of uclass_first_device(UCLASS_PHY)
 	 */
-	uret = uclass_first_device(UCLASS_USB_GADGET_GENERIC, &udc);
-	pret = uclass_first_device(UCLASS_PHY, &phy);
+	uret = uclass_first_device_err(UCLASS_USB_GADGET_GENERIC, &udc);
+	pret = uclass_first_device_err(UCLASS_PHY, &phy);
 	atom_print(13, "ucls", (u64)(s64)uret);
 	atom_print(14, "phy", (u64)(s64)pret);
 
