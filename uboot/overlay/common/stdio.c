@@ -16,8 +16,6 @@
 #include <malloc.h>
 #include <stdio_dev.h>
 
-/* bring-up probe */
-void atom_step(int line);
 #include <serial.h>
 #include <splash.h>
 #include <i2c.h>
@@ -26,6 +24,9 @@ void atom_step(int line);
 static struct stdio_dev devs;
 struct stdio_dev *stdio_devices[] = { NULL, NULL, NULL };
 char *stdio_names[MAX_FILES] = { "stdin", "stdout", "stderr" };
+
+/* bring-up probe */
+void atom_step(int line);
 
 int stdio_file_to_flags(const int file)
 {
