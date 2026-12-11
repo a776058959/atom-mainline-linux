@@ -26,20 +26,38 @@
 
 DECLARE_GLOBAL_DATA_PTR;
 
+/* Defined further down; used by the early ram_top probe. */
+void atom_mark(int slot, u32 colour);
+
 /*
- * LK hands over with its own data still live in the lower bank: it loads the
- * payload at 0x40080000, the ramdisk sits at 0x47c80000 and the device tree at
- * 0x4bc80000 (both read straight out of the vendor boot header).
+ * Do NOT clamp gd->ram_top here.
  *
- * fdtdec_setup_mem_size_base() only decodes the first memory bank, so gd->ram_top
- * ends up at the top of that bank (0x60000000) and U-Boot would relocate right
- * on top of the ramdisk and the FDT.  Capping the usable top below the ramdisk
- * keeps the whole handover intact.
+ * setup_reloc() computes gd->reloc_off = gd->relocaddr - CONFIG_TEXT_BASE in
+ * unsigned arithmetic.  CONFIG_TEXT_BASE is 0x4c000000, so capping ram_top at
+ * 0x46000000 put relocaddr at 0x45b80000 -- below TEXT_BASE -- and reloc_off
+ * underflowed to a huge value.  jump_to_copy() then copied the image to a
+ * garbage address, which is exactly where the board died: the probe at slot 5
+ * appeared and board_init never did.
  *
- * mt8195 solves the same class of problem by capping at SZ_4G for DMA reasons;
- * here the constraint comes from LK's layout instead.
+ * There was nothing to protect against anyway.  LK's data all sits below
+ * 0x4d400000:
+ *
+ *   kernel    0x40080000 + 124 MiB
+ *   ramdisk   0x47c80000 +  64 MiB
+ *   FDT       0x4bc80000 + 512 KiB
+ *   boottag   0x4d300000 +   1 MiB
+ *
+ * while the decoded top is the end of the first memory bank, roughly 1.8 GiB
+ * higher.  U-Boot relocates far above LK's window on its own.
+ *
+ * The marker stays so this stage remains observable.
  */
-#define ATOM_RAM_TOP_LIMIT	0x46000000ULL
+phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
+{
+	atom_mark(5, ATOM_COL_BLUE);
+
+	return gd->ram_top;
+}
 
 /*
  * Display, as reported by LK in its own log:
@@ -171,22 +189,6 @@ int board_postclk_init(void)
 	atom_mark(1, ATOM_COL_CYAN);
 
 	return 0;
-}
-
-/*
- * Called from setup_ram_config(), which runs after dram_init() and before
- * setup_dest_addr().  A blue marker therefore proves DRAM decoding worked and
- * the failure is inside the relocation itself.
- *
- * The cast to phys_addr_t keeps min() on a single type: gd->ram_top is a
- * phys_addr_t while ATOM_RAM_TOP_LIMIT is a ULL literal, and mixing the two
- * in min() is needless risk on a path with no console to report errors.
- */
-phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
-{
-	atom_mark(5, ATOM_COL_BLUE);
-
-	return min(gd->ram_top, (phys_addr_t)ATOM_RAM_TOP_LIMIT);
 }
 
 int dram_init(void)
