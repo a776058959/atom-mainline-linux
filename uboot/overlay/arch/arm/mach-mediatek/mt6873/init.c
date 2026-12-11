@@ -145,20 +145,33 @@ void atom_log(const char *tag, u64 value)
 #define ATOM_COL_MAGENTA	0xFFFF00FF
 #define ATOM_COL_ORANGE		0xFFFF8000
 
+/*
+ * Reserve headroom above the relocation point.
+ *
+ * U-Boot reserves mon_len + malloc + stack + tlb upward from relocaddr, so
+ * returning ram_top unchanged pushed the malloc pool past the end of the
+ * declared memory.  Measured on the device: ram_top = 0xc0000000 and
+ * reloc_off = 0x73f8b000 put relocaddr at 0xbff8b000, only 468 KiB below the
+ * top, so the pool began at 0xc03f6480 -- 4.1 MiB beyond the last declared
+ * byte at 0xbfffffff.  init_sequence_f never touches that area, which is why
+ * every probe up to clear_bss printed fine; the first malloc in board_r
+ * (initr_of_live, initr_dm) faulted and board_init never ran.
+ *
+ * 8 MiB is comfortable: 439 KiB image + 4 MiB malloc + 64 KiB stack +
+ * 12 KiB tlb is 4.5 MiB.
+ */
+#define ATOM_RAM_TOP_RESERVE	(8 * 1024 * 1024)
+
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
+	phys_addr_t top = gd->ram_top - ATOM_RAM_TOP_RESERVE;
+
 	atom_mark(5, ATOM_COL_ORANGE);
 	atom_print(2, "top", (u64)gd->ram_top);
-	atom_logbuf("top", (u64)gd->ram_top);
 	atom_print(3, "base", (u64)gd->ram_base);
-	atom_logbuf("base", (u64)gd->ram_base);
 	atom_print(4, "size", (u64)gd->ram_size);
-	atom_logbuf("size", (u64)gd->ram_size);
-	atom_log("ram_top", (u64)gd->ram_top);
-	atom_log("ram_base", (u64)gd->ram_base);
-	atom_log("ram_size", (u64)gd->ram_size);
 
-	return gd->ram_top;
+	return top;
 }
 
 /*
