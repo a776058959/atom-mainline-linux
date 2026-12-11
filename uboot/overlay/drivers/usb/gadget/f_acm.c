@@ -636,44 +636,44 @@ static int acm_stdio_start(struct stdio_dev *dev)
 	struct udevice *udc;
 	int ret;
 
-	atom_step(__LINE__);   /* ACM: start entered */
+	atom_step(8001);   /* ACM: start entered */
 	if (dev->priv) { /* function already exist */
-		atom_step(__LINE__ + 1000);   /* ACM: already started */
+		atom_step(8002);   /* ACM: already started */
 		return 0;
 	}
 
 	ret = udc_device_get_by_index(0, &udc);
-	atom_step(__LINE__);   /* ACM: after udc_device_get_by_index */
+	atom_step(8003);   /* ACM: udc get returned */
 	if (ret) {
-		atom_step(__LINE__ + 1000);   /* ACM: UDC get FAILED */
+		atom_step(8004); while (1) { asm volatile("wfe"); }   /* ACM: UDC get FAILED */
 		pr_err("USB init failed: %d\n", ret);
 		return ret;
 	}
 
 	g_dnl_clear_detach();
-	atom_step(__LINE__);   /* ACM: after g_dnl_clear_detach */
+	atom_step(8005);   /* ACM: after g_dnl_clear_detach */
 
 	ret = g_dnl_register("usb_serial_acm");
-	atom_step(__LINE__);   /* ACM: after g_dnl_register */
+	atom_step(8006);   /* ACM: after g_dnl_register */
 	if (ret) {
-		atom_step(__LINE__ + 1000);   /* ACM: g_dnl_register FAILED */
+		atom_step(8007); while (1) { asm volatile("wfe"); }   /* ACM: g_dnl_register FAILED */
 		return ret;
 	}
 
 	if (default_acm_function)
 		dev->priv = default_acm_function;
 	else {
-		atom_step(__LINE__ + 1000);   /* ACM: no default function */
+		atom_step(8008); while (1) { asm volatile("wfe"); }   /* ACM: no default function */
 		return -ENODEV;
 	}
-	atom_step(__LINE__);   /* ACM: waiting for host connect */
+	atom_step(8009);   /* ACM: waiting for host connect */
 
 	while (!acm_connected(dev)) {
 		if (ctrlc())
 			return -ECANCELED;
 		schedule();
 	}
-	atom_step(__LINE__);   /* ACM: host connected */
+	atom_step(8010);   /* ACM: host connected */
 
 	return 0;
 }
