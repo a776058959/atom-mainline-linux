@@ -23,6 +23,9 @@
  */
 
 #include <dm.h>
+#include <clk.h>
+#include <generic-phy.h>
+#include <dm/read.h>
 #include <dm/uclass.h>
 #include <dm/uclass-internal.h>
 #include <dm/device-internal.h>
@@ -159,7 +162,10 @@ int board_early_init_r(void)
 	 */
 	{
 		struct udevice *nopdev = NULL;
-		int fret;
+		struct clk_bulk clks;
+		struct phy_bulk phys;
+		void *ippc;
+		int fret, cret, pret;
 
 		/*
 		 * uclass_get_device_by_name() probes as a side effect, so its
@@ -169,14 +175,26 @@ int board_early_init_r(void)
 		fret = uclass_find_device_by_name(UCLASS_NOP,
 						  "usb@11201000", &nopdev);
 		atom_print(15, "sbnd", fret ? (u64)(s64)fret : (nopdev ? 1 : 0));
-		if (nopdev)
-			atom_print(16, "sprb", (u64)(s64)device_probe(nopdev));
+
+		if (nopdev) {
+			/* step 1 of mtu3_probe: clk_get_bulk() */
+			cret = clk_get_bulk(nopdev, &clks);
+			atom_print(16, "clkbulk", (u64)(s64)cret);
+			atom_print(17, "clkcnt", clks.count);
+
+			/* step 2: dev_remap_addr_name("ippc") */
+			ippc = dev_remap_addr_name(nopdev, "ippc");
+			atom_print(18, "ippc", ippc ? 1 : 0);
+
+			/* step 3: generic_phy_get_bulk() */
+			pret = generic_phy_get_bulk(nopdev, &phys);
+			atom_print(19, "phybulk", (u64)(s64)pret);
+			atom_print(20, "phycnt", phys.count);
+		}
 
 		/* no probe: NULL means the peripheral child was never bound */
 		udc = uclass_try_first_device(UCLASS_USB_GADGET_GENERIC);
-		atom_print(17, "dev", udc ? 1 : 0);
-		if (udc)
-			atom_print(18, "prb", (u64)(s64)device_probe(udc));
+		atom_print(21, "dev", udc ? 1 : 0);
 	}
 
 	return 0;
