@@ -195,6 +195,32 @@ int board_early_init_r(void)
 		/* no probe: NULL means the peripheral child was never bound */
 		udc = uclass_try_first_device(UCLASS_USB_GADGET_GENERIC);
 		atom_print(21, "dev", udc ? 1 : 0);
+
+		/*
+		 * Read the MTU3 IPPC power/status registers directly.
+		 *
+		 * mtu3_device_enable() ends in ssusb_check_clocks(), which
+		 * polls PW_STS1 for SYS125_RST_B_STS | REF_RST_B_STS |
+		 * SYSPLL_STABLE and then PW_STS2 for U2_MAC_SYS_RST_B_STS.
+		 * Those bits are set by the IPPC/MAC clocks actually running,
+		 * so they tell us whether the bootloader already configured
+		 * them.  U-Boot has no MT6873 clock driver, so it cannot.
+		 *
+		 *   STS1  PW_STS1  @ ippc + 0x10
+		 *   STS2  PW_STS2  @ ippc + 0x14
+		 *   CTRL2 PW_CTRL2 @ ippc + 0x08  (bit0 = DEV_PDN)
+		 *   CAP   DEV_CAP  @ ippc + 0x28
+		 *   VERS  TRUNK_VERS @ ippc + 0x00
+		 */
+		{
+			volatile u32 *ippc = (volatile u32 *)0x11203e00;
+
+			atom_print(22, "vers", ippc[0x00 / 4]);
+			atom_print(23, "cap", ippc[0x28 / 4]);
+			atom_print(24, "ctrl2", ippc[0x08 / 4]);
+			atom_print(25, "sts1", ippc[0x10 / 4]);
+			atom_print(26, "sts2", ippc[0x14 / 4]);
+		}
 	}
 
 	return 0;
