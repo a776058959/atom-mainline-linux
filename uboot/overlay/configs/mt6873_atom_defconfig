@@ -11,6 +11,8 @@ CONFIG_DM_GPIO=y
 CONFIG_DEFAULT_DEVICE_TREE="mt6873-atom"
 CONFIG_OF_LIBFDT_OVERLAY=y
 CONFIG_TARGET_MT6873=y
+# Needed so board_early_init_f() runs before any driver model setup.
+CONFIG_BOARD_EARLY_INIT_F=y
 # LK loads its payload at 0x40080000 and reports 6 GiB of DRAM from
 # 0x40000000 across the 4 GiB boundary.  Keep the kernel copy address well
 # clear of the LK window but still inside the lower bank.
@@ -40,7 +42,7 @@ CONFIG_CMD_FAT=y
 CONFIG_CMD_FS_GENERIC=y
 # CONFIG_DOS_PARTITION is not set
 CONFIG_CLK=y
-CONFIG_USB_FUNCTION_FASTBOOT=y
+# CONFIG_USB_FUNCTION_FASTBOOT is not set
 CONFIG_FASTBOOT_BUF_ADDR=0x50000000
 CONFIG_FASTBOOT_BUF_SIZE=0x8000000
 CONFIG_FASTBOOT_FLASH=y
@@ -57,13 +59,13 @@ CONFIG_USB_MTU3=y
 CONFIG_USB_GADGET=y
 CONFIG_USB_GADGET_VENDOR_NUM=0x0e8d
 CONFIG_USB_GADGET_PRODUCT_NUM=0x201c
-CONFIG_USB_ETHER=y
+# CONFIG_USB_ETHER is not set
 
 # There is no physical UART header on this phone, so the only way to see
 # U-Boot talk is the CDC-ACM gadget: f_acm.c registers a stdio device named
 # "usbacm" (common/stdio.c:342 calls drv_usbacm_init), and consoles are then
 # picked from the environment.  librem5 uses the same approach.
-CONFIG_USB_FUNCTION_ACM=y
+# CONFIG_USB_FUNCTION_ACM is not set
 CONFIG_SYS_CONSOLE_IS_IN_ENV=y
 CONFIG_CMD_CONSOLE=y
 # CONFIG_SCSI is not set
