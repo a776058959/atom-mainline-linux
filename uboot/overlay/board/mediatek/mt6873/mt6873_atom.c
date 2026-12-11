@@ -4,20 +4,22 @@
  *
  * The panel is the only reliable output channel on this board: there is no
  * UART header and no host tooling that survives the handover.  The slot
- * markers painted here continue the sequence started by board_early_init_f()
- * in arch/arm/mach-mediatek/mt6873/init.c.
+ * markers painted here continue the sequence started in
+ * arch/arm/mach-mediatek/mt6873/init.c.
  *
- * Execution order and marker colour:
+ * Full sequence, in execution order, as seen on the panel top to bottom:
  *
- *   slot 0  green    board_early_init_f    (board_f.c, pre-relocation)
- *   slot 1  cyan     board_postclk_init    (board_f.c, after timer_init)
- *   slot 2  yellow   EVT_MISC_INIT_F spy   (board_f.c, near dram_init)
- *   slot 3  white    board_init            (board_r.c:636, post-relocation)
- *   slot 4  magenta  board_early_init_r    (board_r.c:668)
+ *   slot 0  green    board_early_init_f      board_f.c:963
+ *   slot 1  cyan     board_postclk_init      board_f.c:974
+ *   slot 2  yellow   EVT_MISC_INIT_F spy     board_f.c:997
+ *   slot 3  white    dram_init ok            board_f.c:1003
+ *   slot 4  magenta  dram_init FAILED        same place, error path
+ *   slot 5  blue     board_get_usable_ram_top board_f.c:378
+ *   slot 6  white    board_init              board_r.c:636, post-relocation
+ *   slot 7  magenta  board_early_init_r      board_r.c:668
  *
- * Reading the panel left to right, top to bottom, tells how far execution got
- * without any serial port.  USB, storage and clocks stay disabled for now:
- * each would be another way to hang before its marker is painted.
+ * USB, storage and clocks stay disabled: each would be another way to hang
+ * before its own marker is painted.
  */
 
 #include <dm.h>
@@ -31,9 +33,9 @@
 void atom_mark(int slot, u32 colour);
 
 /*
- * Fires from INITCALL_EVT(EVT_MISC_INIT_F) in init_sequence_f, which sits
- * around dram_init.  A yellow marker therefore means RAM setup was reached,
- * and anything missing after it points at the relocation itself.
+ * Fires from INITCALL_EVT(EVT_MISC_INIT_F) in init_sequence_f, which sits just
+ * before dram_init.  A yellow marker therefore means RAM setup is about to be
+ * attempted, and the next marker tells whether it worked.
  *
  * EVENT_SPY_SIMPLE takes a no-argument callback (struct evspy_info_simple);
  * the (ctx, ev) form belongs to EVENT_SPY_FULL.
@@ -48,19 +50,19 @@ EVENT_SPY_SIMPLE(EVT_MISC_INIT_F, atom_misc_init_f);
 int board_init(void)
 {
 	/*
-	 * board_r runs after the payload copied itself into RAM.  A white
-	 * marker means the whole of init_sequence_f completed and any later
-	 * silence is a driver problem rather than a relocation one.
+	 * board_r runs after the payload copied itself into RAM.  A marker here
+	 * means the whole of init_sequence_f, including the relocation,
+	 * completed and any later silence is a driver problem.
 	 */
-	atom_mark(3, ATOM_COL_WHITE);
+	atom_mark(6, ATOM_COL_WHITE);
 
 	return 0;
 }
 
 int board_early_init_r(void)
 {
-	/* Magenta confirms board_r progressed past board_init. */
-	atom_mark(4, ATOM_COL_MAGENTA);
+	/* Confirms board_r progressed past board_init. */
+	atom_mark(7, ATOM_COL_MAGENTA);
 
 	return 0;
 }
