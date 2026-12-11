@@ -92,7 +92,6 @@ CONFIG_DM_REGULATOR_MT6359=y
 # Keep the console quiet at boot but leave the command line usable for
 # bringing the board up over the serial port.
 # CONFIG_CMD_BDI is not set
-# CONFIG_CMD_CONSOLE is not set
 # CONFIG_CMD_BOOTD is not set
 # CONFIG_CMD_ELF is not set
 # CONFIG_CMD_EXPORTENV is not set
