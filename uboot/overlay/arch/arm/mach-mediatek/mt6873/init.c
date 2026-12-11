@@ -30,6 +30,7 @@ DECLARE_GLOBAL_DATA_PTR;
 /* Defined further down; used by the early ram_top probe. */
 void atom_mark(int slot, u32 colour);
 void atom_print(int line, const char *tag, u64 value);
+void atom_logbuf(const char *tag, u64 value);
 
 /*
  * ramoops-backed log.
@@ -148,8 +149,11 @@ phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
 	atom_mark(5, ATOM_COL_ORANGE);
 	atom_print(2, "top", (u64)gd->ram_top);
+	atom_logbuf("top", (u64)gd->ram_top);
 	atom_print(3, "base", (u64)gd->ram_base);
+	atom_logbuf("base", (u64)gd->ram_base);
 	atom_print(4, "size", (u64)gd->ram_size);
+	atom_logbuf("size", (u64)gd->ram_size);
 	atom_log("ram_top", (u64)gd->ram_top);
 	atom_log("ram_base", (u64)gd->ram_base);
 	atom_log("ram_size", (u64)gd->ram_size);
@@ -300,6 +304,79 @@ static void atom_glyph(int x0, int y0, char c, u32 colour)
 	}
 }
 
+
+/*
+ * Shared DRAM log buffer.
+ *
+ * This is the buffer every stage on this platform writes to, which is why
+ * expdb contains preloader, LK, GenieZone (EL2) and early-kernel output
+ * interleaved:
+ *
+ *   LK_LOG_STORE: dram pl/lk log buff mapping start addr = 0x7ffbf000,
+ *                 size = 0x40000
+ *   LK_LOG_STORE: sram buff header 0x11df00, current log header 0x11df34,
+ *                 sig 0xcdab3412, buff_size 0x40000,
+ *                 pl log size 0xad11@0x400, lk log size 0x0@0x400
+ *
+ * So the header lives at offset 0 and the preloader log starts at 0x400.
+ * Writing from 0x30000 keeps clear of both, and the whole 256 KiB window is
+ * flushed to expdb afterwards, so "UBOOT|..." lines become readable with
+ *
+ *   dd if=/dev/block/by-name/expdb ... ; grep UBOOT
+ *
+ * The panel still renders the same values (atom_print), so a hang shows up
+ * on screen immediately and the numbers are also recoverable from expdb.
+ */
+#define ATOM_LOGBUF_BASE	0x7FFBF000UL
+#define ATOM_LOGBUF_SIZE	0x40000UL
+#define ATOM_LOGBUF_OFF		0x30000UL
+
+static char *atom_buf_ptr;
+
+static void atom_buf_putc(char c)
+{
+	if (!atom_buf_ptr)
+		atom_buf_ptr = (char *)(ATOM_LOGBUF_BASE + ATOM_LOGBUF_OFF);
+	if ((ulong)atom_buf_ptr < ATOM_LOGBUF_BASE + ATOM_LOGBUF_SIZE)
+		*atom_buf_ptr++ = c;
+}
+
+static void atom_buf_puts(const char *s)
+{
+	while (*s)
+		atom_buf_putc(*s++);
+}
+
+static void atom_buf_hex(u64 v)
+{
+	static const char digits[] = "0123456789abcdef";
+	char tmp[16];
+	int n = 0, i;
+
+	atom_buf_putc('0');
+	atom_buf_putc('x');
+	if (!v) {
+		atom_buf_putc('0');
+		return;
+	}
+	while (v) {
+		tmp[n++] = digits[v & 0xf];
+		v >>= 4;
+	}
+	for (i = n - 1; i >= 0; i--)
+		atom_buf_putc(tmp[i]);
+}
+
+/* Log "UBOOT|<tag> = 0x<hex>" to the shared buffer. */
+void atom_logbuf(const char *tag, u64 value)
+{
+	atom_buf_puts("UBOOT|");
+	atom_buf_puts(tag);
+	atom_buf_puts(" = ");
+	atom_buf_hex(value);
+	atom_buf_putc('\n');
+}
+
 /*
  * Print "<tag> = 0x<hex>" on one screen line.  Lines start at y=1000, below
  * the marker column, so markers and values are both readable.
@@ -380,6 +457,7 @@ int board_early_init_f(void)
 	/* Slot 0: this hook ran.  Everything below is later in the sequence. */
 	atom_mark(0, ATOM_COL_GREEN);
 	atom_print(0, "gd", (u64)(ulong)gd);
+	atom_logbuf("gd", (u64)(ulong)gd);
 	atom_log("early_f gd", (u64)(ulong)gd);
 
 	return 0;
@@ -393,6 +471,7 @@ int board_postclk_init(void)
 {
 	atom_mark(1, ATOM_COL_CYAN);
 	atom_print(1, "top", (u64)gd->ram_top);
+	atom_logbuf("top", (u64)gd->ram_top);
 	atom_log("postclk", (u64)gd->ram_top);
 
 	return 0;
@@ -409,6 +488,7 @@ int dram_init(void)
 	 */
 	atom_mark(ret ? 4 : 3, ret ? ATOM_COL_MAGENTA : ATOM_COL_WHITE);
 	atom_print(5, "dram", (u64)(s64)ret);
+	atom_logbuf("dram", (u64)(s64)ret);
 	atom_log("dram_ret", (u64)(s64)ret);
 
 	return ret;
