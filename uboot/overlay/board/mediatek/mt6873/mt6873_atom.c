@@ -31,6 +31,10 @@ DECLARE_GLOBAL_DATA_PTR;
 #define ATOM_COL_YELLOW		0xFFFFFF00
 #define ATOM_COL_MAGENTA	0xFFFF00FF
 #define ATOM_COL_CYAN		0xFF00FFFF
+#define ATOM_COL_BLUE		0xFF0000FF
+#define ATOM_COL_GREEN		0xFF00FF00
+#define ATOM_COL_RED		0xFFFF0000
+#define ATOM_COL_ORANGE		0xFFFF8000
 
 /* Implemented in arch/arm/mach-mediatek/mt6873/init.c */
 void atom_mark(int slot, u32 colour);
