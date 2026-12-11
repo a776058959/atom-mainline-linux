@@ -143,5 +143,31 @@ int board_early_init_r(void)
 	atom_print(13, "ucls", (u64)(s64)uret);
 	atom_print(14, "phy", (u64)(s64)pret);
 
+	/*
+	 * Split the -ENODEV: uclass_first_device_err() returns device_probe()'s
+	 * error too, so "class empty" and "device present but probe failed"
+	 * look identical.  uclass_find_first_device() never probes, so:
+	 *
+	 *   nop   uclass_get_device_by_name(UCLASS_NOP, "usb@11201000")
+	 *           -> mtu3_probe(); if nonzero the parent failed and
+	 *              mtu3_glue_bind() never bound the peripheral child
+	 *   find  uclass_find_first_device(UCLASS_USB_GADGET_GENERIC) (no probe)
+	 *   dev   1 when that device exists, 0 when the class is empty
+	 *   prb   device_probe() on it, only when dev == 1
+	 */
+	{
+		struct udevice *nopdev = NULL;
+		int nret = uclass_get_device_by_name(UCLASS_NOP,
+						    "usb@11201000", &nopdev);
+		int fret = uclass_find_first_device(UCLASS_USB_GADGET_GENERIC,
+						    &udc);
+
+		atom_print(15, "nop", (u64)(s64)nret);
+		atom_print(16, "find", (u64)(s64)fret);
+		atom_print(17, "dev", udc ? 1 : 0);
+		if (udc)
+			atom_print(18, "prb", (u64)(s64)device_probe(udc));
+	}
+
 	return 0;
 }
