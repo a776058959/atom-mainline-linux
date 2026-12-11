@@ -209,6 +209,19 @@
 			reg-names = "mac", "ippc";
 			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
 			phys = <&u3port0 PHY_TYPE_USB2>;
+			/*
+			 * mtu3_probe() -> get_ssusb_rscs() -> clk_get_bulk()
+			 * reads this property.  Without it
+			 * dev_count_phandle_with_args() returns -ENOENT, which
+			 * get_ssusb_rscs() propagates, so the mtu3 device is
+			 * never bound and no UDC shows up for the ACM
+			 * gadget.  The stock DTB points these at MTK's private
+			 * infracfg/smi nodes; U-Boot only needs the MAC/IPPC
+			 * clocks to be enabled, and clk26m is a fixed clock
+			 * that always probes.
+			 */
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "sys_ck", "ref_ck";
 			dr_mode = "peripheral";
 			status = "disabled";
 		};
