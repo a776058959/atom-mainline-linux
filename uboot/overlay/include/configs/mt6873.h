@@ -26,8 +26,19 @@
 #define BOOT_TARGET_DEVICES(func) \
 	func(MMC, mmc, 0)
 
+/*
+ * No UART header is exposed on this phone, so the CDC-ACM gadget is the only
+ * reachable console.  f_acm.c registers a stdio device named "usbacm"
+ * (common/stdio.c:342 calls drv_usbacm_init) and CONFIG_SYS_CONSOLE_IS_IN_ENV
+ * makes stdio follow these variables instead of the build-time default.
+ * "serial" stays in the list so a debug build with a UART attached still
+ * shows output.
+ */
 #define CFG_EXTRA_ENV_SETTINGS \
 	"scriptaddr=0x40000000\0" \
+	"stdin=usbacm,serial\0" \
+	"stdout=usbacm,serial\0" \
+	"stderr=usbacm,serial\0" \
 	BOOTENV
 
 #endif
