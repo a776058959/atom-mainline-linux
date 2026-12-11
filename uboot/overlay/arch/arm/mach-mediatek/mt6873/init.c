@@ -63,6 +63,22 @@ DECLARE_GLOBAL_DATA_PTR;
 #define ATOM_COL_BLUE		0xFF0000FF
 #define ATOM_COL_WHITE		0xFFFFFFFF
 #define ATOM_COL_BLACK		0xFF000000
+#define ATOM_COL_CYAN		0xFF00FFFF
+#define ATOM_COL_YELLOW		0xFFFFFF00
+#define ATOM_COL_MAGENTA	0xFFFF00FF
+
+/*
+ * Stage markers, in execution order along init_sequence_f and init_sequence_r:
+ *
+ *   slot 0  green    board_early_init_f      (board_f.c, before relocation)
+ *   slot 1  cyan     board_postclk_init      (board_f.c, after timer_init)
+ *   slot 2  yellow   EVT_MISC_INIT_F spy     (board_f.c, near dram_init)
+ *   slot 3  white    board_init              (board_r.c:636, after relocation)
+ *   slot 4  magenta  board_early_init_r      (board_r.c:668)
+ *
+ * Note board_init runs before board_early_init_r, so the white marker appears
+ * first once relocation has succeeded.
+ */
 
 /*
  * Paint one horizontal band.  Only the visible 1080 pixels of each padded
@@ -86,26 +102,27 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
 }
 
 /*
- * Progress markers.  Each board hook paints the next slot with green once it
- * is reached, so a hang leaves the last reached slot visible on the panel and
- * no serial port or host tooling is needed to read the result.
+ * Progress markers.  Each board hook paints its own slot once reached, so a
+ * hang leaves the last reached stage visible on the panel and no serial port
+ * or host tooling is needed to read the result.
  *
- * Slot 1 sits at y=150 and each slot is 50 px tall, well away from the band
- * edges so the markers never get confused with the colour bands themselves.
+ * Slots are 90 px apart and 60 px tall -- the earlier 50 px spacing made two
+ * adjacent markers look like one long bar, which cost a round trip.
  *
- * This is deliberately exported (no static) so board/mediatek/mt6873 can call
- * it after relocation.
+ * The slot number is chosen so the markers appear in execution order; see the
+ * table in atom_mark_slot() below.  Exported (no static) so
+ * board/mediatek/mt6873 can call it after relocation.
  */
 void atom_mark(int slot, u32 colour)
 {
-	int y0 = 150 + slot * 50;
+	int y0 = 160 + slot * 90;
 	int y, x;
 
-	for (y = y0; y < y0 + 38; y++) {
+	for (y = y0; y < y0 + 60; y++) {
 		void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
 						      (ulong)y * ATOM_FB_PITCH);
 
-		for (x = 64; x < 64 + 160; x++)
+		for (x = 64; x < 64 + 200; x++)
 			writel(colour, line + x * 4);
 	}
 }
@@ -139,8 +156,19 @@ int board_early_init_f(void)
 		}
 	}
 
-	/* Slot 1: this hook ran.  Anything after here is post-relocation. */
-	atom_mark(1, ATOM_COL_GREEN);
+	/* Slot 0: this hook ran.  Everything below is later in the sequence. */
+	atom_mark(0, ATOM_COL_GREEN);
+
+	return 0;
+}
+
+/*
+ * Called from init_sequence_f right after timer_init and before env_init, so a
+ * cyan marker means timing is up and the failure is in env/serial/console.
+ */
+int board_postclk_init(void)
+{
+	atom_mark(1, ATOM_COL_CYAN);
 
 	return 0;
 }
