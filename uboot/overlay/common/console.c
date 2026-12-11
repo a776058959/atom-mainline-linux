@@ -19,14 +19,15 @@
 #include <serial.h>
 #include <stdio_dev.h>
 
-/* bring-up probe */
-void atom_step(int line);
 #include <exports.h>
 #include <env_internal.h>
 #include <video_console.h>
 #include <watchdog.h>
 #include <asm/global_data.h>
 #include <linux/delay.h>
+
+/* bring-up probe */
+void atom_step(int line);
 
 DECLARE_GLOBAL_DATA_PTR;
 
