@@ -61,10 +61,11 @@ void atom_mark(int slot, u32 colour);
 #define ATOM_COL_CYAN		0xFF00FFFF
 #define ATOM_COL_YELLOW		0xFFFFFF00
 #define ATOM_COL_MAGENTA	0xFFFF00FF
+#define ATOM_COL_ORANGE		0xFFFF8000
 
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
-	atom_mark(5, ATOM_COL_BLUE);
+	atom_mark(5, ATOM_COL_ORANGE);
 
 	return gd->ram_top;
 }
@@ -131,16 +132,28 @@ static void atom_fb_band(int y_start, int y_end, u32 colour)
  * table in atom_mark_slot() below.  Exported (no static) so
  * board/mediatek/mt6873 can call it after relocation.
  */
+/*
+ * Progress markers.  Each board hook paints its own slot once reached, so a
+ * hang leaves the last reached stage visible on the panel and no serial port
+ * or host tooling is needed to read the result.
+ *
+ * Blocks are 400x80 at 100 px spacing: the earlier 200x60 blocks at 90 px were
+ * hard to tell apart from the red background band, which cost a round trip.
+ * The background is now solid black (see board_early_init_f) so any colour
+ * stands out.
+ *
+ * Exported (no static) so board/mediatek/mt6873 can call it after relocation.
+ */
 void atom_mark(int slot, u32 colour)
 {
-	int y0 = 160 + slot * 90;
+	int y0 = 200 + slot * 100;
 	int y, x;
 
-	for (y = y0; y < y0 + 60; y++) {
+	for (y = y0; y < y0 + 80; y++) {
 		void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
 						      (ulong)y * ATOM_FB_PITCH);
 
-		for (x = 64; x < 64 + 200; x++)
+		for (x = 100; x < 100 + 400; x++)
 			writel(colour, line + x * 4);
 	}
 }
@@ -148,31 +161,14 @@ void atom_mark(int slot, u32 colour)
 /*
  * Runs from init_sequence_f before any driver model device exists.
  *
- * Painting the bands proves the framebuffer is still live after LK's handover
- * and that this hook actually executes.  The green slot marker at the bottom
- * is the first of a series: each later board hook paints the next slot, so a
- * hang leaves the screen showing exactly how far execution got.
+ * Filling the panel black proves the framebuffer is still live after LK's
+ * handover and that this hook actually executes.  The colour bands that used
+ * to live here already proved the pitch, the channel order and the full height,
+ * so they are gone; a flat black canvas makes every later marker obvious.
  */
 int board_early_init_f(void)
 {
-	int third = ATOM_FB_HEIGHT / 3;
-
-	atom_fb_band(0, third, ATOM_COL_RED);
-	atom_fb_band(third, third * 2, ATOM_COL_GREEN);
-	atom_fb_band(third * 2, ATOM_FB_HEIGHT, ATOM_COL_BLUE);
-
-	/* 120x120 white block in the top-left corner, on top of the red band. */
-	{
-		int y, x;
-
-		for (y = 0; y < 120; y++) {
-			void __iomem *line = (void __iomem *)(ATOM_FB_ADDR +
-							      (ulong)y * ATOM_FB_PITCH);
-
-			for (x = 0; x < 120; x++)
-				writel(ATOM_COL_WHITE, line + x * 4);
-		}
-	}
+	atom_fb_band(0, ATOM_FB_HEIGHT, ATOM_COL_BLACK);
 
 	/* Slot 0: this hook ran.  Everything below is later in the sequence. */
 	atom_mark(0, ATOM_COL_GREEN);
