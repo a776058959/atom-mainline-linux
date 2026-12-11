@@ -146,6 +146,26 @@ void atom_log(const char *tag, u64 value)
 #define ATOM_COL_ORANGE		0xFFFF8000
 
 /*
+ * Two more probes for the stretch between relocation_return and board_init_r.
+ *
+ * Neither touches gd: atom_mark() writes to the compile-time framebuffer
+ * address only, so they stay valid across the BSS clear that wipes gd's
+ * neighbours.
+ *
+ *   atom_bringup_vbar()     c_runtime_cpu_setup returned (vbar_el2 written)
+ *   atom_bringup_bssdone()  the BSS clear finished, board_init_r is next
+ */
+void atom_bringup_vbar(void)
+{
+	atom_mark(12, ATOM_COL_YELLOW);
+}
+
+void atom_bringup_bssdone(void)
+{
+	atom_mark(13, ATOM_COL_MAGENTA);
+}
+
+/*
  * Called from crt0_64.S at relocation_return, i.e. after relocate_code() has
  * copied the image and applied the .rela.dyn fixups, and after the return
  * address was patched to point into the relocated copy.
