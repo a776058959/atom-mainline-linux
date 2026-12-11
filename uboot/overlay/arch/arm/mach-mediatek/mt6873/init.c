@@ -22,12 +22,92 @@
 #include <asm/system.h>
 #include <dm/uclass.h>
 #include <linux/io.h>
+#include <linux/types.h>
 #include <linux/sizes.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
 /* Defined further down; used by the early ram_top probe. */
 void atom_mark(int slot, u32 colour);
+
+/*
+ * ramoops-backed log.
+ *
+ * LK owns expdb and only its own LK_LOG_STORE writes there, so U-Boot output
+ * never lands in it -- a dump of the whole 20 MiB partition after a boot shows
+ * no "[atom]" or "DRAM:" anywhere.  There is no UART header either, so until
+ * now the panel was the only channel and it can only show "how far", never a
+ * value.
+ *
+ * LK passes the ramoops window on the kernel command line:
+ *
+ *   ramoops.mem_address=0x4d010000 ramoops.mem_size=0xe0000
+ *   ramoops.pmsg_size=0x10000 ramoops.console_size=0x40000
+ *
+ * and /sys/fs/pstore/console-ramoops is plain text from offset 0 (verified:
+ * the file starts with "[    0.000000] -(0)[0:swapper/0]...", no pstore
+ * header).  So writing text into that window from U-Boot gives a real log
+ * channel: boot back into Android and read it with
+ *
+ *   su -c 'cat /sys/fs/pstore/console-ramoops'
+ *
+ * The writer targets the tail of the console area, far from where the kernel
+ * ring buffer is currently appending, and prefixes every line with "UBOOT|"
+ * so its output is trivial to grep out of the kernel noise.
+ */
+#define ATOM_RAMOOPS_BASE	0x4D010000UL
+#define ATOM_CONSOLE_OFF	0x10000UL	/* console area starts after pmsg */
+#define ATOM_CONSOLE_SIZE	0x40000UL
+#define ATOM_LOG_MARGIN		0x1000UL	/* stay clear of the very end */
+
+static char *atom_log_ptr;
+
+static void atom_log_putc(char c)
+{
+	if (!atom_log_ptr)
+		atom_log_ptr = (char *)(ATOM_RAMOOPS_BASE + ATOM_CONSOLE_OFF +
+					ATOM_CONSOLE_SIZE - ATOM_LOG_MARGIN);
+	*atom_log_ptr++ = c;
+}
+
+static void atom_log_puts(const char *s)
+{
+	while (*s)
+		atom_log_putc(*s++);
+}
+
+static void atom_log_hex(u64 v)
+{
+	static const char digits[] = "0123456789abcdef";
+	char buf[16];
+	int n = 0, i;
+
+	if (!v) {
+		atom_log_putc('0');
+		return;
+	}
+
+	atom_log_putc('0');
+	atom_log_putc('x');
+
+	while (v) {
+		buf[n++] = digits[v & 0xf];
+		v >>= 4;
+	}
+	for (i = n - 1; i >= 0; i--)
+		atom_log_putc(buf[i]);
+}
+
+/* One log line: "UBOOT|<tag> <value>\n" */
+void atom_log(const char *tag, u64 value)
+{
+	atom_log_puts("UBOOT|");
+	atom_log_puts(tag);
+	atom_log_putc(' ');
+	atom_log_hex(value);
+	atom_log_putc('\r');
+	atom_log_putc('\n');
+}
 
 /*
  * Do NOT clamp gd->ram_top here.
@@ -66,6 +146,9 @@ void atom_mark(int slot, u32 colour);
 phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
 {
 	atom_mark(5, ATOM_COL_ORANGE);
+	atom_log("ram_top", (u64)gd->ram_top);
+	atom_log("ram_base", (u64)gd->ram_base);
+	atom_log("ram_size", (u64)gd->ram_size);
 
 	return gd->ram_top;
 }
@@ -172,6 +255,7 @@ int board_early_init_f(void)
 
 	/* Slot 0: this hook ran.  Everything below is later in the sequence. */
 	atom_mark(0, ATOM_COL_GREEN);
+	atom_log("early_f gd", (u64)(ulong)gd);
 
 	return 0;
 }
@@ -183,6 +267,7 @@ int board_early_init_f(void)
 int board_postclk_init(void)
 {
 	atom_mark(1, ATOM_COL_CYAN);
+	atom_log("postclk", (u64)gd->ram_top);
 
 	return 0;
 }
@@ -197,6 +282,7 @@ int dram_init(void)
 	 * silent hang further down.
 	 */
 	atom_mark(ret ? 4 : 3, ret ? ATOM_COL_MAGENTA : ATOM_COL_WHITE);
+	atom_log("dram_ret", (u64)(s64)ret);
 
 	return ret;
 }
