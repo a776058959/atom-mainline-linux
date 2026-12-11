@@ -146,6 +146,22 @@ void atom_log(const char *tag, u64 value)
 #define ATOM_COL_ORANGE		0xFFFF8000
 
 /*
+ * Called from crt0_64.S at relocation_return, i.e. after relocate_code() has
+ * copied the image and applied the .rela.dyn fixups, and after the return
+ * address was patched to point into the relocated copy.
+ *
+ * This is the last point before c_runtime_cpu_setup() and the BSS clear, so a
+ * marker here proves the relocation itself completed.  If it never appears
+ * while clear_bss (slot 10) does, the failure is inside relocate_code().
+ */
+void atom_reloc_done(void)
+{
+	atom_mark(11, ATOM_COL_CYAN);
+	atom_print(10, "relocdone", (u64)gd->relocaddr);
+	atom_print(11, "gdnew", (u64)(ulong)gd);
+}
+
+/*
  * Reserve headroom above the relocation point.
  *
  * U-Boot reserves mon_len + malloc + stack + tlb upward from relocaddr, so
