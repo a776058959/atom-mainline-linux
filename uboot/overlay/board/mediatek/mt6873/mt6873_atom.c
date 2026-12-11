@@ -28,6 +28,7 @@
 #define ATOM_COL_WHITE		0xFFFFFFFF
 #define ATOM_COL_YELLOW		0xFFFFFF00
 #define ATOM_COL_MAGENTA	0xFFFF00FF
+#define ATOM_COL_CYAN		0xFF00FFFF
 
 /* Implemented in arch/arm/mach-mediatek/mt6873/init.c */
 void atom_mark(int slot, u32 colour);
