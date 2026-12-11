@@ -153,6 +153,12 @@ relocation_return:
  * Set up final (full) environment
  */
 	bl	c_runtime_cpu_setup		/* still call old routine */
+	/* probe: vbar_el2 written, before the BSS clear */
+	stp	x0, x1, [sp, #-16]!
+	stp	x29, x30, [sp, #-16]!
+	bl	atom_bringup_vbar
+	ldp	x29, x30, [sp], #16
+	ldp	x0, x1, [sp], #16
 #endif /* !CONFIG_XPL_BUILD */
 #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(FRAMEWORK)
 #if defined(CONFIG_XPL_BUILD)
@@ -182,6 +188,17 @@ clear_loop:
 	str	xzr, [x0], #8
 	cmp	x0, x1
 	b.lo	clear_loop
+
+	/*
+	 * probe: BSS cleared.  atom_bringup_bssdone() writes only to the
+	 * compile-time framebuffer address, so it is safe after gd's
+	 * neighbours were zeroed.
+	 */
+	stp	x0, x1, [sp, #-16]!
+	stp	x29, x30, [sp, #-16]!
+	bl	atom_bringup_bssdone
+	ldp	x29, x30, [sp], #16
+	ldp	x0, x1, [sp], #16
 
 	/* call board_init_r(gd_t *id, ulong dest_addr) */
 	mov	x0, x18				/* gd_t */
