@@ -23,6 +23,7 @@
  */
 
 #include <dm.h>
+#include <dm/uclass.h>
 #include <event.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -117,8 +118,30 @@ int board_init(void)
 
 int board_early_init_r(void)
 {
+	struct udevice *udc = NULL;
+	struct udevice *phy = NULL;
+	int uret, pret;
+
 	/* Confirms board_r progressed past board_init. */
 	atom_mark(7, ATOM_COL_MAGENTA);
+
+	/*
+	 * CDC-ACM console diagnostics.
+	 *
+	 * f_acm's acm_stdio_start() only runs when stdout selects usbacm, and it
+	 * needs a UDC from UCLASS_USB_GADGET_GENERIC.  mtu3_peripheral is bound
+	 * at runtime by device_bind_driver() from the usb node, so a failed
+	 * probe there leaves the class empty and the gadget silent.
+	 *
+	 * Printed here (not atom_step) because atom_step is overwritten by
+	 * run_main_loop later.
+	 *   ucls  return of uclass_first_device(UCLASS_USB_GADGET_GENERIC)
+	 *   phy   return of uclass_first_device(UCLASS_PHY)
+	 */
+	uret = uclass_first_device(UCLASS_USB_GADGET_GENERIC, &udc);
+	pret = uclass_first_device(UCLASS_PHY, &phy);
+	atom_print(13, "ucls", (u64)(s64)uret);
+	atom_print(14, "phy", (u64)(s64)pret);
 
 	return 0;
 }
