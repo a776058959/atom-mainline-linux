@@ -25,6 +25,8 @@
 #include <dm.h>
 #include <event.h>
 
+DECLARE_GLOBAL_DATA_PTR;
+
 #define ATOM_COL_WHITE		0xFFFFFFFF
 #define ATOM_COL_YELLOW		0xFFFFFF00
 #define ATOM_COL_MAGENTA	0xFFFF00FF
@@ -48,6 +50,38 @@ static int atom_misc_init_f(void)
 	return 0;
 }
 EVENT_SPY_SIMPLE(EVT_MISC_INIT_F, atom_misc_init_f);
+
+/*
+ * Three probes for the tail of init_sequence_f.
+ *
+ * All six lines currently on the panel come from that sequence (the blue
+ * marker is inside setup_ram_config), so nothing proves the relocation was
+ * ever reached.  These weak functions sit at the interesting points and are
+ * overridden here purely to paint a marker -- each keeps the original
+ * behaviour, which is "return 0" in both cases.
+ */
+
+/* Runs from setup_dest_addr(), right after setup_ram_config. */
+int arch_setup_dest_addr(void)
+{
+	atom_mark(9, ATOM_COL_BLUE);
+	atom_print(8, "dest", (u64)gd->relocaddr);
+
+	return 0;
+}
+
+/*
+ * Reached after setup_reloc(), so gd->reloc_off is already computed.  ARM64
+ * clears .bss from crt0_64.S after relocate_code(), so the weak version here
+ * has always been a no-op and staying a no-op is safe.
+ */
+int clear_bss(void)
+{
+	atom_mark(10, ATOM_COL_GREEN);
+	atom_print(9, "reloff", (u64)gd->reloc_off);
+
+	return 0;
+}
 
 /*
  * Fires from drivers/core/root.c once dm_init_and_scan() has finished, i.e.
