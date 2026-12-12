@@ -384,7 +384,7 @@
 
 		lk_scp_shim: scp {
 			compatible = "mediatek,scp";
-			status = "disabled";
+			status = "okay";
 		};
 
 		lk_adsp_common_shim: adsp-common {
