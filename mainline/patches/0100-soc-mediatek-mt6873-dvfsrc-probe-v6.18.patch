@@ -38,10 +38,9 @@ index 0665573..58629be 100644
 +obj-$(CONFIG_MT6873_DVFSRC_PROBE) += mt6873-dvfsrc-probe.o
 diff --git a/drivers/soc/mediatek/mt6873-dvfsrc-probe.c b/drivers/soc/mediatek/mt6873-dvfsrc-probe.c
 new file mode 100644
-index 0000000..590b1ed
 --- /dev/null
 +++ b/drivers/soc/mediatek/mt6873-dvfsrc-probe.c
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,551 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MT6873 / MT6875 DVFSRC vcore request probe.
@@ -96,8 +95,19 @@ index 0000000..590b1ed
 +#define DVFSRC_BASIC_CONTROL		0x000
 +#define DVFSRC_SW_REQ3			0x00c
 +#define DVFSRC_VCORE_REQUEST		0x06c
++#define DVFSRC_CURRENT_FORCE		0xd6c
++#define DVFSRC_TARGET_FORCE		0xd70
 +#define DVFSRC_CURRENT_LEVEL		0xd44
 +#define DVFSRC_TARGET_LEVEL		0xd48
++
++/*
++ * Force path: BASIC_CONTROL bit 15 arms TARGET_FORCE, and TARGET_FORCE
++ * takes one bit per DVFS level (bit N = force level N).  Unlike the
++ * SW_REQ3 path this one is not index-inverted, and it covers all 21
++ * DVFS levels instead of only the four VCORE voltage steps.
++ */
++#define FORCE_EN_TAR_SHIFT		15
++#define FORCE_EN_TAR_MASK		0x1
 +
 +/* VCORE request field inside SW_REQ3 */
 +#define VCORE_SW_AP_SHIFT		4
@@ -275,9 +285,9 @@ index 0000000..590b1ed
 +	u32 target;
 +	int ret;
 +
-+	if (level >= VCORE_OPP_NUM) {
++	if (level >= VCORE_DVFS_OPP_NUM) {
 +		dev_err(d->dev, "level %u out of range (max %u)\n",
-+			level, VCORE_OPP_NUM - 1);
++			level, VCORE_DVFS_OPP_NUM - 1);
 +		return -EINVAL;
 +	}
 +
@@ -288,19 +298,21 @@ index 0000000..590b1ed
 +		dev_warn(d->dev, "DVFSRC basic control = 0x%08x (not enabled)\n",
 +			 dvfsrc_read(d, DVFSRC_BASIC_CONTROL));
 +
-+	dev_info(d->dev, "requesting VCORE level %u (was %d)\n",
++	dev_info(d->dev, "forcing DVFS level %u (was %d)\n",
 +		 level, dvfsrc_cur_level(d));
 +
-+	dvfsrc_rmw(d, DVFSRC_SW_REQ3, level, VCORE_SW_AP_MASK,
-+		   VCORE_SW_AP_SHIFT);
++	/* arm the force window, then publish the requested level */
++	dvfsrc_rmw(d, DVFSRC_BASIC_CONTROL, 1,
++		   FORCE_EN_TAR_MASK, FORCE_EN_TAR_SHIFT);
++	dvfsrc_write(d, DVFSRC_TARGET_FORCE, 1u << level);
 +
 +	/* wait for the firmware to consume the request */
-+	ret = readl_relaxed_poll_timeout(d->regs + DVFSRC_TARGET_LEVEL,
++	ret = readl_relaxed_poll_timeout(d->regs + DVFSRC_CURRENT_FORCE,
 +					 target, target == 0,
 +					 POLL_US, POLL_TIMEOUT_US);
 +	if (ret) {
-+		dev_err(d->dev, "timeout waiting for TARGET_LEVEL to clear (0x%08x)\n",
-+			dvfsrc_read(d, DVFSRC_TARGET_LEVEL));
++		dev_err(d->dev, "timeout waiting for CURRENT_FORCE to clear (0x%08x)\n",
++			dvfsrc_read(d, DVFSRC_CURRENT_FORCE));
 +		return ret;
 +	}
 +
@@ -315,7 +327,7 @@ index 0000000..590b1ed
 +		return ret;
 +	}
 +
-+	dev_info(d->dev, "VCORE level now %d (CURRENT_LEVEL=0x%08x VCORE_REQUEST=0x%08x)\n",
++	dev_info(d->dev, "DVFS level now %d (CURRENT_LEVEL=0x%08x VCORE_REQUEST=0x%08x)\n",
 +		 dvfsrc_cur_level(d),
 +		 dvfsrc_read(d, DVFSRC_CURRENT_LEVEL),
 +		 dvfsrc_read(d, DVFSRC_VCORE_REQUEST));
